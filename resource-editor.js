@@ -11,7 +11,7 @@ let pendingRemarkSettings=false;
 if(embedded)document.documentElement.classList.add('embedded-editor');
 window.addEventListener('message',event=>{if(!embedded||event.origin!==location.origin||event.source!==window.parent||event.data?.channel!==hostChannel)return;if(event.data.type==='resource-editor:request-close')leaveEditor();else if(event.data.type==='resource-editor:open-settings'&&event.data.settings==='remarks'){pendingRemarkSettings=true;openRemarkSettings()}});
 window.addEventListener('keydown',event=>{if(embedded&&event.key==='Escape'){event.preventDefault();leaveEditor()}});
-const names=['title','tags','gameVersion','rjCode','company','translationTeam','desc','officialUrl'];
+const names=['title','tags','gameVersion','originalTitle','rjCode','company','translationTeam','desc','officialUrl'];
 const makeId=prefix=>prefix+crypto.randomUUID().replaceAll('-','');
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node}
 function button(text,action,cls){const node=el('button',cls,text);node.type='button';node.addEventListener('click',action);return node}
@@ -247,7 +247,10 @@ function applyDraft(draft,fromStorage=false){
  if(!draft||draft.version!==1||draft.resourceId!==state.id||!Number.isSafeInteger(draft.baseRevision)||draft.baseRevision<0||!draft.metadata||!Array.isArray(draft.images)||draft.images.length>100||!Array.isArray(draft.records)||draft.records.length>64)throw Error('草稿格式无效，或不属于当前资源');
  const ids=new Set();for(const r of draft.records){if(!/^lnk_[a-zA-Z0-9_-]{8,96}$/.test(r.id)||ids.has(r.id)||r.resourceId!==state.id)throw Error('草稿链接 ID 或资源绑定无效');ids.add(r.id);for(const key of ['url','driveName','extractionCode','unzipPassword','remark'])if(typeof r[key]!=='string')throw Error('草稿下载字段不完整')}
  for(const image of draft.images)if(typeof image.url!=='string')throw Error('草稿图片格式无效');
- const cloudRevision=state.base.revision;for(const name of names)if(typeof draft.metadata[name]!=='string')throw Error('草稿资料字段不完整');for(const name of names)$(name).value=draft.metadata[name]
+ const cloudRevision=state.base.revision;
+ const fields={originalTitle:state.base.metadata.originalTitle||'',...draft.metadata};
+ for(const name of names)if(typeof fields[name]!=='string')throw Error('草稿资料字段不完整');
+ for(const name of names)$(name).value=fields[name];
  $('size').value=String(draft.sizeText||'');$('isPinned').checked=!!draft.isPinned;state.images=copy(draft.images);state.records=copy(draft.records);state.base.revision=draft.baseRevision;state.restoreRevision=draft.restoreRevision||null;state.lastSubmission=draft.lastSubmission||null;state.availableDraft=null;state.copySourceId=draft.copySourceId||draft.baseSnapshot?.copySourceId||state.copySourceId;$('draftBanner').hidden=true;renderImages();renderLinks();
  if(fromStorage){
   state.dirty=true;state.draftPending=false;$('editorTitle').textContent=$('title').value||'未命名草稿';

@@ -1,7 +1,7 @@
 (function(root){
 'use strict';
 function normalizeRj(value){return String(value??'')}
-function fromCard(card){const result={};if(card.dataset.resourceVersion)result.gameVersion=card.dataset.resourceVersion;if(card.hasAttribute('data-resource-rj'))result.rjCode=card.dataset.resourceRj;if(card.hasAttribute('data-resource-company'))result.company=card.dataset.resourceCompany;if(card.hasAttribute('data-resource-translation'))result.translationTeam=card.dataset.resourceTranslation;if(card.hasAttribute('data-resource-official-url'))result.officialUrl=card.dataset.resourceOfficialUrl;return result}
+function fromCard(card){const result={};if(card.dataset.resourceVersion)result.gameVersion=card.dataset.resourceVersion;if(card.dataset.resourceOriginalTitle)result.originalTitle=card.dataset.resourceOriginalTitle;if(card.hasAttribute('data-resource-rj'))result.rjCode=card.dataset.resourceRj;if(card.hasAttribute('data-resource-company'))result.company=card.dataset.resourceCompany;if(card.hasAttribute('data-resource-translation'))result.translationTeam=card.dataset.resourceTranslation;if(card.hasAttribute('data-resource-official-url'))result.officialUrl=card.dataset.resourceOfficialUrl;return result}
 function workIcon(kind){
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
  for(const [key,value]of Object.entries({viewBox:'0 0 24 24',width:'18',height:'18',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(key,value);
@@ -11,7 +11,7 @@ function workIcon(kind){
 }
 function information(card,detailView=false){
  const meta=fromCard(card),row=document.createElement('div');row.className='resource-work-meta';
- for(const [key,label]of [...(detailView?[['gameVersion','版本号']]:[]),['rjCode','DL编号'],['company','开发者'],['translationTeam','汉化']]){
+ for(const [key,label]of [...(detailView?[['gameVersion','版本号'],['originalTitle','游戏原名']]:[]),['rjCode','DL编号'],['company','开发者'],['translationTeam','汉化']]){
   if(!meta[key]?.trim())continue;
   const item=document.createElement('div');item.className='resource-work-item resource-work-field';item.dataset.workField=key;
   const name=document.createElement('span');name.className='resource-work-label';name.textContent=label;
