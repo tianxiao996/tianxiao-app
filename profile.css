@@ -53,3 +53,74 @@ html:root body #userHomeModal{background:var(--bg)!important;color:var(--text)!i
 .guide-frame-wrap iframe{width:100%;flex:1;border:0;min-height:0;background:var(--bg)}
 .resource-guide-body{width:100%;height:100%;box-sizing:border-box}
 @media(max-width:600px){#userHomeModal .profile-scroll{padding:16px 12px}#userHomeModal .profile-grid{grid-template-columns:1fr;gap:14px}#userHomeModal .profile-card{padding:18px}#userHomeModal .profile-identity{gap:16px;margin-bottom:14px}#userHomeModal .profile-avatar-button{width:80px;height:80px}#userHomeModal h1{font-size:21px}.avatar-crop-layout{grid-template-columns:minmax(0,1fr) 72px;gap:10px}.avatar-crop-preview{width:72px!important;height:72px!important}.avatar-crop-stage{height:260px}.avatar-crop-dialog{padding:14px}.guide-choice-grid{grid-template-columns:1fr}.guide-choice-button{padding:20px}}
+
+#userHomeModal .profile-scroll[hidden],#userHomeModal .profile-load-panel[hidden],#userHomeModal #profileRetry[hidden]{display:none!important}
+#userHomeModal .profile-load-panel{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;color:var(--text);font-size:15px}
+.profile-spinner{display:block;width:30px;height:30px;border:3px solid var(--border);border-top-color:var(--primary);border-radius:50%;animation:profile-turn .85s linear infinite}
+.profile-load-panel.failed .profile-spinner{display:none}
+@keyframes profile-turn{to{transform:rotate(1turn)}}
+
+/* Match the glass navigation, illustrated identity header and section markers of the main site. */
+html:root body #userHomeModal{background:var(--bg)!important}
+#userHomeModal>.home-topbar{
+ background:var(--glass,var(--surface))!important;color:var(--text);border-bottom:1px solid var(--rule);
+ padding:10px max(16px,calc((100vw - 960px)/2));gap:12px;min-height:52px;box-sizing:border-box;
+}
+#userHomeModal .home-topbar-back{width:36px;height:34px;padding:0;border:1px solid var(--rule);border-radius:10px;background:var(--surface);color:var(--text)}
+.profile-site-name{margin-left:auto;color:var(--muted);font-weight:650;font-size:14px}
+#userHomeModal .profile-scroll{max-width:1024px;padding:clamp(16px,3vw,36px) clamp(14px,3vw,32px);scrollbar-width:thin}
+#userHomeModal .profile-card{background:var(--surface);border:1px solid var(--rule);border-radius:18px;
+ box-shadow:var(--shadow);padding:clamp(18px,2vw,26px);min-width:0}
+#userHomeModal .profile-identity{position:relative;isolation:isolate;overflow:hidden;min-height:184px;gap:22px;margin:0 0 20px;
+ padding:clamp(22px,3.6vw,44px);background:var(--surface)}
+#userHomeModal.show .profile-identity::before{content:"";position:absolute;inset:0 0 0 26%;z-index:-1;pointer-events:none;
+ background:url("https://img.tian-xiao.com/site-ui/illustration-20261104/desktop-blue.jpg") center 38%/cover no-repeat;
+ -webkit-mask-image:linear-gradient(90deg,transparent,#000 60%);mask-image:linear-gradient(90deg,transparent,#000 60%);opacity:.87}
+html[data-theme=dark] #userHomeModal.show .profile-identity::before{opacity:.55}
+#userHomeModal .profile-avatar-button{width:88px;height:88px;border:3px solid var(--surface);box-shadow:0 0 0 1px var(--border),var(--shadow)}
+#userHomeModal .profile-avatar-action{position:absolute;right:16px;bottom:14px;min-height:32px;padding:5px 12px!important;font-size:13px!important;
+ background:var(--glass,var(--surface))!important;backdrop-filter:blur(12px)}
+#userHomeModal .profile-identity-text{flex:0 1 auto;max-width:62%}
+#userHomeModal h1{font-size:clamp(22px,2.5vw,32px);line-height:1.25}
+#userHomeModal #homeLevelBadge{color:var(--primary-dark)!important;background:var(--accent-soft)!important;border:1px solid var(--border);border-radius:7px;font-weight:650}
+#userHomeModal .profile-id,#userHomeModal #profileJoinDate{margin:6px 0 0;font-size:13px}
+#userHomeModal .profile-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(260px,1fr);
+ grid-template-areas:"library fish" "settings level";align-items:stretch;gap:16px}
+#userHomeModal .profile-library{grid-area:library}
+#userHomeModal #homeFishRow{grid-area:fish}
+#userHomeModal .profile-level{grid-area:level}
+#userHomeModal .profile-account{grid-area:settings}
+#userHomeModal .profile-card-heading{margin-bottom:16px;gap:6px}
+#userHomeModal .profile-card-heading h2{display:flex;align-items:center;gap:9px;font-size:16px}
+#userHomeModal .profile-card-heading h2::before{content:"";width:4px;height:16px;background:var(--primary-light);border-radius:5px}
+#userHomeModal .profile-card-heading .profile-muted{margin:0;font-size:12px}
+#userHomeModal .profile-content-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#userHomeModal .profile-content-links .profile-button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+ min-height:76px;padding:9px 4px!important;background:var(--accent-soft,var(--soft))!important;border:1px solid transparent!important;border-radius:12px!important;
+ color:var(--primary-dark,var(--text))!important;font-size:14px!important;font-weight:600!important}
+#userHomeModal .profile-content-links .profile-button:hover{border-color:var(--primary-light)!important}
+#userHomeModal .profile-content-links svg{width:22px;height:22px;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#userHomeModal .profile-balance{display:inline-block;vertical-align:middle;font-size:clamp(30px,3vw,40px);line-height:1.15;margin:4px 0 0;font-variant-numeric:tabular-nums}
+#userHomeModal #homeFishRow .profile-primary{float:right;margin-top:6px;min-height:36px;padding:7px 14px!important}
+#userHomeModal .profile-exp-track{height:8px;margin:25px 0 10px}
+#userHomeModal #homeExpProgress{background:var(--button)!important;border-radius:inherit}
+#userHomeModal #homeExpText{font-variant-numeric:tabular-nums;color:var(--primary-dark);font-size:14px}
+#userHomeModal #homeEmailWrap{padding-top:12px!important;margin-top:14px!important;border-top:1px solid var(--rule)!important}
+.profile-footer{display:flex;justify-content:flex-end;margin:14px 4px}
+#userHomeModal .profile-logout{background:none!important;border:0!important;color:var(--muted)!important;font-size:13px!important}
+#userHomeModal .profile-restricted #homeLevelBadge,#userHomeModal .profile-restricted .profile-level{display:none}
+@media(max-width:700px){
+ #userHomeModal .profile-grid{grid-template-columns:1fr 1fr;grid-template-areas:"library library" "fish level" "settings settings";gap:10px}
+ #userHomeModal .profile-card{padding:16px;border-radius:15px}
+ #userHomeModal .profile-identity{min-height:152px;gap:12px;margin-bottom:12px;padding:16px 16px 36px}
+ #userHomeModal .profile-avatar-button{width:64px;height:64px}
+ #userHomeModal .profile-avatar-action{bottom:8px;right:10px}
+ #userHomeModal .profile-card-heading{align-items:start;gap:5px}
+ #userHomeModal #homeFishRow .profile-muted{display:none}
+ #userHomeModal #homeFishRow .profile-primary{display:block;float:none;margin-top:8px}
+ #userHomeModal .profile-level .profile-card-heading{display:grid}
+ #userHomeModal .profile-exp-track{margin:12px 0 8px}
+ #userHomeModal .profile-content-links .profile-button{min-height:64px}
+}
+@media(max-width:340px){#userHomeModal .profile-grid{grid-template-columns:1fr;grid-template-areas:"library" "fish" "level" "settings"}}
+@media(prefers-reduced-motion:reduce){.profile-spinner{animation:none}}
