@@ -1,0 +1,154 @@
+/* Work detail page. The site theme supplies text, controls and focus colours. */
+#cardDetailPage {
+  --story-paper:#fffcff;
+  --story-wash:#f1eff8;
+  --story-tint:#e6eaf8;
+  --story-line:#d6d7e8;
+  --story-accent:#715c88;
+  --story-petal:#b97a98;
+  --story-edge:clamp(14px,3vw,40px);
+  --story-width:1100px;
+}
+html[data-theme="dark"] #cardDetailPage {
+  --story-paper:#252d43;
+  --story-wash:#1c2336;
+  --story-tint:#303b54;
+  --story-line:#45516c;
+  --story-accent:#d8c7eb;
+  --story-petal:#dd9dbd;
+}
+html:root body #cardDetailPage #cardDetailBody {
+  box-sizing:border-box;
+  padding:clamp(18px,3.6vw,46px) var(--story-edge) calc(38px + var(--app-safe-bottom,0px))!important;
+  background-color:var(--story-wash)!important;
+  background-image:radial-gradient(ellipse at 8% 0%,var(--story-tint),transparent 58%),
+    repeating-linear-gradient(135deg,transparent 0 9px,color-mix(in srgb,var(--story-line) 20%,transparent) 9px 10px)!important;
+}
+html:root body #cardDetailPage #cardDetailHeader {
+  box-sizing:border-box;height:56px!important;min-height:56px;
+  padding-inline:max(var(--story-edge),calc((100% - var(--story-width))/2))!important;
+  gap:14px!important;background:var(--story-paper)!important;
+}
+#cardDetailHeaderTitle {font-size:14px!important}
+html:root body #cardDetailPage :is(#cardDetailBackBtn,#cardDetailFavBtn) {
+  flex:none;display:grid;place-items:center;padding:0;cursor:pointer;color:var(--text);
+}
+#cardDetailPage button:focus-visible,#cardDetailPage [role=button]:focus-visible{
+  outline:3px solid var(--primary)!important;outline-offset:2px;
+}
+#cardDetailPage .detail-hero {
+  width:100%;max-width:var(--story-width);box-sizing:border-box;margin:0 auto;
+  position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,1fr);
+  align-items:center;gap:clamp(20px,3vw,44px);padding:clamp(18px,2.5vw,34px);
+  border:1px solid var(--story-line);border-radius:5px 28px 5px 28px;
+  background:var(--story-paper);
+  background-image:linear-gradient(115deg,var(--story-paper) 58%,color-mix(in srgb,var(--story-tint) 55%,var(--story-paper)));
+  box-shadow:0 10px 32px rgba(55,51,88,.10);
+}
+#cardDetailPage .detail-hero::before,#cardDetailPage .detail-hero::after{
+  content:"";position:absolute;pointer-events:none;z-index:-1;
+}
+#cardDetailPage .detail-hero::before{
+  inset:6px;border:1px solid var(--story-line);border-radius:2px 22px 2px 22px;
+}
+#cardDetailPage .detail-hero::after{
+  top:-1px;left:18px;width:clamp(42px,8vw,88px);height:3px;background:var(--story-petal);
+}
+#cardDetailPage .detail-summary{min-width:0}
+/* Four-point glints in the margin recall the chapter cards of a visual novel. */
+#cardDetailPage .detail-hero .detail-summary::before,
+#cardDetailPage .detail-hero .detail-summary::after{
+  content:"";position:absolute;pointer-events:none;z-index:-1;
+  clip-path:polygon(50% 0,61% 36%,100% 50%,61% 62%,50% 100%,38% 62%,0 50%,38% 36%);
+}
+#cardDetailPage .detail-hero .detail-summary::before{
+  right:25px;top:14px;width:26px;height:36px;background:var(--story-petal);opacity:.43;
+}
+#cardDetailPage .detail-hero .detail-summary::after{
+  right:57px;top:31px;width:11px;height:16px;background:var(--primary-light);opacity:.75;
+}
+#cardDetailPage .detail-summary:only-child{grid-column:1/-1}
+html:root body #cardDetailPage #cardDetailBody .quiet-detail-meta{
+  width:100%!important;max-width:none!important;margin:0!important;padding:0!important;
+  border:0!important;background:transparent!important;box-shadow:none!important;
+}
+html:root body #cardDetailPage .quiet-detail-meta .detail-title-gradient{
+  font-family:"Songti SC","Noto Serif CJK SC",SimSun,serif!important;
+  font-size:clamp(23px,2.6vw,38px)!important;font-weight:700!important;line-height:1.32!important;
+  overflow-wrap:anywhere;text-wrap:pretty;letter-spacing:.025em;
+}
+#cardDetailPage .detail-catalog-code{
+  display:table;margin:0 0 10px;font:600 12px/1.6 var(--font-crayon,sans-serif);
+  letter-spacing:.06em;color:var(--story-accent);
+}
+html:root body #cardDetailPage .quiet-detail-meta .detail-date{padding-top:7px!important;font-variant-numeric:tabular-nums}
+html:root body #cardDetailPage .quiet-detail-meta .detail-tags{gap:5px!important;padding:12px 0 0!important}
+html:root body #cardDetailPage .detail-tag-chip{
+  border-radius:5px!important;font-size:12px!important;font-weight:550!important;line-height:1.5;padding:2px 8px!important;
+}
+html:root body #cardDetailPage #cardDetailBody .resource-work-detail{
+  grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;padding-top:14px;margin:14px 0 0!important;
+  border-top:1px solid var(--story-line);
+}
+#cardDetailPage #cardDetailBody .resource-work-detail [data-work-field=originalTitle]{grid-column:1/-1}
+#cardDetailPage #cardDetailBody .resource-work-detail .resource-work-field{gap:3px}
+#cardDetailPage #cardDetailBody .resource-work-value{
+  display:block;background:transparent;color:var(--text);border:0;padding:0;min-height:0;line-height:1.5;font-weight:600;
+}
+#cardDetailPage #cardDetailBody .resource-work-actions{justify-content:flex-start;border:none;padding:0}
+html:root body #cardDetailPage #cardDetailBody .detail-actions{
+  width:100%!important;max-width:none!important;margin:16px 0 0!important;padding:0!important;
+  display:flex!important;flex-flow:row wrap!important;gap:8px!important;
+  box-shadow:none!important;border:0!important;background:transparent!important;backdrop-filter:none!important;
+}
+html:root body #cardDetailPage #cardDetailBody .detail-actions button{
+  flex:1 1 auto;min-width:0;width:auto!important;min-height:42px!important;height:auto!important;
+  padding:9px 14px!important;border:1px solid var(--story-line)!important;border-radius:8px!important;
+  color:var(--text)!important;background:var(--soft)!important;box-shadow:none!important;
+  white-space:normal;overflow-wrap:anywhere;font:600 14px/1.45 var(--font-crayon,sans-serif)!important;
+}
+html:root body #cardDetailPage #cardDetailBody .detail-actions button:first-child:not(.player-save-entry){
+  background:var(--button)!important;border-color:var(--button)!important;color:var(--button-text)!important;
+}
+html:root body #cardDetailPage #cardDetailBody .detail-gallery-wrap{
+  width:100%!important;max-width:none!important;margin:0!important;padding:0!important;
+  background:var(--story-paper)!important;border:1px solid var(--story-line)!important;border-radius:10px!important;
+  box-shadow:0 4px 13px rgba(44,48,75,.12)!important;align-self:center;
+}
+html:root body #cardDetailPage .detail-gallery-wrap .img-wrap{padding:0!important}
+#cardDetailPage .detail-gallery-count:empty{display:none}
+#cardDetailPage .detail-thumbnails{
+  display:flex;gap:6px;padding:8px;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain;
+  border-top:1px solid var(--story-line);background:var(--story-paper);
+}
+#cardDetailPage .detail-thumb{
+  flex:0 0 56px;height:40px;box-sizing:border-box;padding:2px;cursor:pointer;
+  border:2px solid transparent;border-radius:5px;background:var(--soft);overflow:hidden;
+}
+#cardDetailPage .detail-thumb[aria-pressed=true]{border-color:var(--story-petal)}
+html:root body #cardDetailPage .detail-gallery-wrap .detail-thumb img{object-fit:cover!important;border-radius:2px!important}
+html:root body #cardDetailPage #cardDetailBody>:is(.detail-synopsis,.comment-section){
+  box-sizing:border-box;width:100%!important;max-width:var(--story-width)!important;
+  margin:clamp(16px,2vw,26px) auto 0!important;padding:clamp(20px,3vw,38px)!important;
+  border:1px solid var(--story-line)!important;border-radius:5px 18px 5px 18px!important;
+  background:var(--story-paper)!important;box-shadow:var(--shadow)!important;
+}
+#cardDetailPage .detail-synopsis{position:relative}
+#cardDetailPage .detail-section-title,#cardDetailPage #commentSection .comment-section-title{
+  display:flex;align-items:center;gap:12px;color:var(--text)!important;
+  font:700 clamp(18px,1.6vw,22px)/1.45 "Songti SC","Noto Serif CJK SC",SimSun,serif!important;
+  margin:0 0 16px!important;padding:0 0 14px!important;border-bottom:1px solid var(--story-line)!important;
+}
+#cardDetailPage .detail-section-title::before,#cardDetailPage #commentSection .comment-section-title::before{
+  content:"";flex:none;width:8px;height:8px;background:var(--story-petal);transform:rotate(45deg);border-radius:1px;
+}
+#cardDetailPage .detail-synopsis .detail-desc-text{max-width:54em;line-height:1.95!important;font-size:15px!important}
+#cardDetailPage .comment-sort-bar{font-family:var(--font-crayon,sans-serif);margin-left:auto}
+@media(max-width:760px){
+  #cardDetailPage .detail-hero{grid-template-columns:minmax(0,1fr);gap:16px;padding:16px;border-radius:4px 20px 4px 20px}
+  #cardDetailPage .detail-hero::before{inset:4px;border-radius:2px 16px 2px 16px}
+  #cardDetailPage .detail-catalog-code{margin-bottom:4px}
+  #cardDetailPage .detail-thumb{flex-basis:48px;height:38px}
+  html:root body #cardDetailPage #cardDetailBody>.detail-synopsis,html:root body #cardDetailPage #cardDetailBody>.comment-section{padding:18px!important}
+  #cardDetailPage .detail-synopsis .detail-desc-text{font-size:14px!important}
+}
