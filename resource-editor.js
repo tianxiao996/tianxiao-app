@@ -355,10 +355,13 @@ async function loadHistory(){
   }$('historyDetails').dataset.loaded='1';if(!result.versions.length)$('historyList').textContent='暂无历史版本';
  }catch(error){if(state.id===id&&turn===navigation)$('historyList').textContent=error.message}
 }
-function setTheme(theme){document.documentElement.dataset.theme=theme;try{localStorage.setItem('tx-resource-editor-theme',theme)}catch(error){}}
+$('themeButton').onclick=SiteTheme.toggle;
+SiteTheme.subscribe(dark=>{
+ const button=$('themeButton');
+ button.textContent=dark?'切换日间':'切换夜间';
+ button.setAttribute('aria-label',button.textContent+'模式');
+});
 let booting=false;async function boot(){if(booting)return;booting=true;$('locked').hidden=true;$('retryAccess').disabled=true;
- let theme;try{theme=localStorage.getItem('tx-resource-editor-theme')}catch(error){}setTheme(theme|| (matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'));
- $('themeButton').onclick=()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
  try{const result=await request('/api/admin/session');state.admin=result.admin;if(!['owner','contributor'].includes(state.admin.role))throw Object.assign(Error('此账号没有资源编辑权限'),{status:403});$('account').textContent=state.admin.role==='owner'?'主管理员':'资源管理员';$('account').textContent=state.admin.displayName||$('account').textContent;$('account').title=state.admin.role==='owner'?'主管理员':'资源管理员';document.body.classList.toggle('contributor',state.admin.role==='contributor');if(state.admin.role==='owner')await loadPresets();$('workspace').hidden=false;
   if(matchMedia('(max-width:720px)').matches)$('resourceBrowser').open=false;
   if(hostQuery.get('mine')==='1'){$('resourceFilter').value='mine';$('resourceBrowser').open=true}

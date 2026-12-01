@@ -1,72 +1,88 @@
 (function () {
   'use strict';
-  const BASE = 'https://img.tian-xiao.com/site-ui/illustration-20261104/';
+  const cdn = 'https://img.tian-xiao.com/site-ui/illustration-20261104/';
   const pictures = {
-    desktop: ['desktop-blue.jpg', 'desktop-chocolate.jpg'],
-    mobile: ['mobile-blue.jpg', 'mobile-friends.jpg', 'mobile-night.png']
+    desktop: ['assets/wallpaper-desktop-blue.webp', cdn + 'desktop-chocolate.jpg'],
+    mobile: ['assets/wallpaper-mobile-blue.webp', cdn + 'mobile-friends.jpg', cdn + 'mobile-night.png']
   };
   const narrow = matchMedia('(max-width: 767px)');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  // The removed controls must not leave visitors stuck with a paused background.
-  try { localStorage.removeItem('tx-wallpaper-paused'); } catch (_) {}
-  let timer = 0, generation = 0, busy = false, active = 0, index = -1;
-  let images;
-  const automatic = () => !reduced.matches && !document.hidden && !(navigator.connection && navigator.connection.saveData);
+  const connection = navigator.connection;
+  let images, active = -1, next = 0, generation = 0, timer = 0, cancel = null;
+  let needsImage = true;
+
   function schedule() {
     clearTimeout(timer);
-    if (automatic()) timer = setTimeout(change, 28000);
+    if (document.hidden || cancel) return;
+    if (needsImage || (!reduced.matches && !connection?.saveData))
+      timer = setTimeout(change, needsImage ? 10000 : 28000);
   }
+
   async function change() {
-    if (busy) return;
-    const token = ++generation;
+    if (cancel || document.hidden) return;
+    const token = generation;
     const list = narrow.matches ? pictures.mobile : pictures.desktop;
-    const targetIndex = (index + 1) % list.length;
-    const target = images[1 - active];
-    const loadingImage = new Image();
-    loadingImage.decoding = 'async'; loadingImage.fetchPriority = 'low';
-    busy = true;
+    const slot = active === 0 ? 1 : 0;
+    const target = images[slot];
     clearTimeout(timer);
-    try {
-      await new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => { cleanup(); reject(new Error('timeout')); }, 18000);
-        function cleanup() { clearTimeout(timeout); loadingImage.onload = null; loadingImage.onerror = null; }
-        loadingImage.onload = () => { cleanup(); resolve(); };
-        loadingImage.onerror = () => { cleanup(); reject(new Error('image')); };
-        loadingImage.src = BASE + list[targetIndex];
+    // Use the actual displayed image's load event; do not wait for unrelated page assets.
+    const start = next;
+    const candidates = list.slice(start).concat(list.slice(0, start));
+    candidates.push(cdn + (narrow.matches ? 'mobile-blue.jpg' : 'desktop-blue.jpg'));
+    for (const src of candidates) {
+      if (!needsImage && images[active]?.getAttribute('src') === src) continue;
+      const loaded = await new Promise(resolve => {
+        const finish = ok => {
+          clearTimeout(timeout); target.onload = target.onerror = null; cancel = null;
+          resolve(ok);
+        };
+        const timeout = setTimeout(() => finish(false), 10000);
+        cancel = () => finish(false);
+        target.onload = () => finish(target.naturalWidth > 0);
+        target.onerror = () => finish(false);
+        target.src = src;
       });
-      if (loadingImage.decode) await loadingImage.decode();
       if (token !== generation) return;
-      target.src = loadingImage.src;
-      target.classList.add('is-visible');
-      images[active].classList.remove('is-visible');
-      active = 1 - active; index = targetIndex;
-    } catch (_) {
-      // Retain the current image and retry during the next cycle.
-    } finally {
-      if (token === generation) { busy = false; schedule(); }
+      if (loaded) {
+        target.classList.add('is-visible');
+        if (active !== -1) images[active].classList.remove('is-visible');
+        active = slot; needsImage = false;
+        next = (list.indexOf(src) + 1) % list.length;
+        break;
+      }
     }
+    schedule();
+  }
+  function listen(query, callback) {
+    if (query.addEventListener) query.addEventListener('change', callback);
+    else if (query.addListener) query.addListener(callback);
+  }
+  function resume() {
+    if (!document.hidden && needsImage && !cancel) change();
+    else schedule();
   }
   function init() {
     const main = document.getElementById('mainScroll');
     if (!main || document.getElementById('illustrationBackdrop')) return;
     const backdrop = document.createElement('div');
     backdrop.id = 'illustrationBackdrop'; backdrop.setAttribute('aria-hidden', 'true');
-    backdrop.innerHTML = '<img alt="" decoding="async" fetchpriority="low"><img alt="" decoding="async" fetchpriority="low">';
-    document.body.prepend(backdrop);
-    images = [...backdrop.querySelectorAll('img')];
-    const heading = document.createElement('div');
-    heading.className = 'illustration-section-label'; heading.textContent = '作品一览';
+    backdrop.innerHTML = '<img alt="" decoding="async"><img alt="" decoding="async">';
+    document.body.prepend(backdrop); images = [...backdrop.children];
     const box = document.getElementById('box');
-    if (box && box.parentNode === main) main.insertBefore(heading, box);
-    document.addEventListener('visibilitychange', schedule);
-    reduced.addEventListener('change', schedule);
-    if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener('change', schedule);
-    narrow.addEventListener('change', () => {
-      generation++; busy = false; index = -1; change();
+    if (box?.parentNode === main) {
+      const heading = document.createElement('div');
+      heading.className = 'illustration-section-label'; heading.textContent = '作品一览';
+      main.insertBefore(heading, box);
+    }
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('online', resume);
+    listen(reduced, resume);
+    if (connection?.addEventListener) connection.addEventListener('change', resume);
+    listen(narrow, () => {
+      generation++; if (cancel) cancel();
+      next = 0; needsImage = true; resume();
     });
-    // Decorative artwork never blocks the resource loader or the page's onload.
-    if (document.readyState === 'complete') change();
-    else window.addEventListener('load', change, { once: true });
+    resume();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
