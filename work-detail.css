@@ -40,19 +40,14 @@ html:root body #cardDetailPage :is(#cardDetailBackBtn,#cardDetailFavBtn) {
   width:100%;max-width:var(--story-width);box-sizing:border-box;margin:0 auto;
   position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,1fr);
   align-items:center;gap:clamp(20px,3vw,44px);padding:clamp(18px,2.5vw,34px);
-  border:1px solid var(--story-line);border-radius:5px 28px 5px 28px;
+  border:1px solid var(--story-line);border-radius:20px;
   background:var(--story-paper);
   background-image:linear-gradient(115deg,var(--story-paper) 58%,color-mix(in srgb,var(--story-tint) 55%,var(--story-paper)));
   box-shadow:0 10px 32px rgba(55,51,88,.10);
 }
-#cardDetailPage .detail-hero::before,#cardDetailPage .detail-hero::after{
-  content:"";position:absolute;pointer-events:none;z-index:-1;
-}
 #cardDetailPage .detail-hero::before{
-  inset:6px;border:1px solid var(--story-line);border-radius:2px 22px 2px 22px;
-}
-#cardDetailPage .detail-hero::after{
-  top:-1px;left:18px;width:clamp(42px,8vw,88px);height:3px;background:var(--story-petal);
+  content:"";position:absolute;pointer-events:none;z-index:-1;
+  inset:6px;border:1px solid var(--story-line);border-radius:14px;
 }
 #cardDetailPage .detail-summary{min-width:0}
 /* Four-point glints in the margin recall the chapter cards of a visual novel. */
@@ -117,16 +112,36 @@ html:root body #cardDetailPage #cardDetailBody .detail-gallery-wrap{
 }
 html:root body #cardDetailPage .detail-gallery-wrap .img-wrap{padding:0!important}
 #cardDetailPage .detail-gallery-count:empty{display:none}
-#cardDetailPage .detail-thumbnails{
-  display:flex;gap:6px;padding:8px;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain;
+#cardDetailPage .detail-thumb-nav{
+  display:flex;align-items:center;gap:5px;padding:7px;min-width:0;
   border-top:1px solid var(--story-line);background:var(--story-paper);
 }
-#cardDetailPage .detail-thumb{
-  flex:0 0 56px;height:40px;box-sizing:border-box;padding:2px;cursor:pointer;
-  border:2px solid transparent;border-radius:5px;background:var(--soft);overflow:hidden;
+#cardDetailPage .detail-thumbnails{
+  position:relative;display:flex;align-items:center;flex:1;min-width:0;gap:5px;
+  overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;
 }
-#cardDetailPage .detail-thumb[aria-pressed=true]{border-color:var(--story-petal)}
-html:root body #cardDetailPage .detail-gallery-wrap .detail-thumb img{object-fit:cover!important;border-radius:2px!important}
+#cardDetailPage .detail-thumbnails::-webkit-scrollbar{display:none}
+#cardDetailPage .detail-thumb{
+  flex:0 0 60px;width:60px;height:43px;box-sizing:border-box;padding:2px;cursor:pointer;
+  border:2px solid transparent;border-radius:5px;background:var(--soft);overflow:hidden;
+  opacity:.78;
+}
+#cardDetailPage .detail-thumb:hover,#cardDetailPage .detail-thumb:focus-visible{opacity:1}
+#cardDetailPage .detail-thumb[aria-pressed=true]{opacity:1;border-color:var(--primary);background:var(--story-paper)}
+#cardDetailPage .detail-thumbnails .detail-thumb:focus-visible{outline-offset:-3px}
+html:root body #cardDetailPage .detail-gallery-wrap .detail-thumb img{object-fit:contain!important;border-radius:2px!important}
+#cardDetailPage .detail-thumb-nav :is(.detail-thumb-prev,.detail-thumb-next){
+  display:grid;place-items:center;box-sizing:border-box;flex:none;width:28px;height:43px;
+  margin:0;padding:0;border:0;border-radius:5px;background:transparent;color:var(--primary-dark);cursor:pointer;
+}
+#cardDetailPage .detail-thumb-nav button[hidden]{display:none}
+#cardDetailPage .detail-thumb-nav :is(.detail-thumb-prev,.detail-thumb-next)::before{
+  content:"";width:8px;height:8px;border:solid currentColor;border-width:2px 2px 0 0;
+  transform:rotate(45deg);
+}
+#cardDetailPage .detail-thumb-nav .detail-thumb-prev::before{transform:rotate(-135deg)}
+#cardDetailPage .detail-thumb-nav button:disabled{opacity:.28;cursor:default}
+#cardDetailPage .detail-thumb-nav :is(.detail-thumb-prev,.detail-thumb-next):enabled:hover{background:var(--soft)}
 html:root body #cardDetailPage #cardDetailBody>:is(.detail-synopsis,.comment-section){
   box-sizing:border-box;width:100%!important;max-width:var(--story-width)!important;
   margin:clamp(16px,2vw,26px) auto 0!important;padding:clamp(20px,3vw,38px)!important;
@@ -136,7 +151,7 @@ html:root body #cardDetailPage #cardDetailBody>:is(.detail-synopsis,.comment-sec
 #cardDetailPage .detail-synopsis{position:relative}
 #cardDetailPage .detail-section-title,#cardDetailPage #commentSection .comment-section-title{
   display:flex;align-items:center;gap:12px;color:var(--text)!important;
-  font:700 clamp(18px,1.6vw,22px)/1.45 "Songti SC","Noto Serif CJK SC",SimSun,serif!important;
+  font:700 clamp(18px,1.6vw,22px)/1.45 var(--font-crayon,sans-serif)!important;
   margin:0 0 16px!important;padding:0 0 14px!important;border-bottom:1px solid var(--story-line)!important;
 }
 #cardDetailPage .detail-section-title::before,#cardDetailPage #commentSection .comment-section-title::before{
@@ -145,10 +160,39 @@ html:root body #cardDetailPage #cardDetailBody>:is(.detail-synopsis,.comment-sec
 #cardDetailPage .detail-synopsis .detail-desc-text{max-width:54em;line-height:1.95!important;font-size:15px!important}
 #cardDetailPage .comment-sort-bar{font-family:var(--font-crayon,sans-serif);margin-left:auto}
 @media(max-width:760px){
-  #cardDetailPage .detail-hero{grid-template-columns:minmax(0,1fr);gap:16px;padding:16px;border-radius:4px 20px 4px 20px}
-  #cardDetailPage .detail-hero::before{inset:4px;border-radius:2px 16px 2px 16px}
+  #cardDetailPage .detail-hero{grid-template-columns:minmax(0,1fr);gap:16px;padding:16px;border-radius:16px}
+  #cardDetailPage .detail-hero::before{inset:4px;border-radius:12px}
   #cardDetailPage .detail-catalog-code{margin-bottom:4px}
-  #cardDetailPage .detail-thumb{flex-basis:48px;height:38px}
+  #cardDetailPage .detail-thumb{flex-basis:54px;width:54px;height:41px}
   html:root body #cardDetailPage #cardDetailBody>.detail-synopsis,html:root body #cardDetailPage #cardDetailBody>.comment-section{padding:18px!important}
   #cardDetailPage .detail-synopsis .detail-desc-text{font-size:14px!important}
 }
+
+/* Keep each carousel slot, thumbnail and zoomed image independent on a failed request. */
+.slider-track>.resource-slide-frame{position:relative;flex:0 0 100%;width:100%;height:100%;min-width:0;overflow:hidden}
+.slider-track>.resource-slide-frame>img{display:block;width:100%;height:100%}
+html:root body button.resource-image-retry{
+ position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:6;
+ box-sizing:border-box;margin:0;padding:8px 12px;min-height:36px;max-width:95%;width:max-content;
+ border:1px solid var(--border);border-radius:8px;background:var(--surface,#fff);color:var(--text,#333);
+ font:600 13px/1.4 var(--font-crayon,sans-serif);cursor:pointer;pointer-events:auto;
+}
+html:root body button.resource-image-retry:disabled{cursor:wait}
+#cardDetailPage .detail-thumb[data-image-failed]{position:relative;opacity:1}
+#cardDetailPage .detail-thumb[data-image-failed] img{visibility:hidden}
+#cardDetailPage .detail-thumb[data-image-failed]::after{
+ content:"重新加载";position:absolute;inset:0;display:grid;place-items:center;
+ color:var(--text);font:600 11px/1.2 var(--font-crayon,sans-serif);
+}
+#cardDetailPage .detail-thumb[data-image-retrying]::after{content:"加载中"}
+
+html:root body #cardDetailPage #cardDetailBody>.resource-publisher{
+ display:flex;align-items:center;gap:12px;box-sizing:border-box;width:100%;max-width:var(--story-width);
+ margin:clamp(16px,2vw,26px) auto 0;padding:13px clamp(18px,3vw,38px);
+ border:1px solid var(--story-line);border-radius:5px 18px 5px 18px;background:var(--story-paper);color:var(--text);box-shadow:var(--shadow)
+}
+#cardDetailPage .resource-publisher>img,#cardDetailPage .resource-publisher>.resource-publisher-initial{flex:none;box-sizing:border-box;width:48px;height:48px;border-radius:50%;object-fit:cover;background:var(--soft);border:1px solid var(--story-line)}
+#cardDetailPage .resource-publisher>.resource-publisher-initial{display:grid;place-items:center;font-size:19px;color:var(--text)}
+#cardDetailPage .resource-publisher>div{display:grid;gap:1px;min-width:0;line-height:1.45}
+#cardDetailPage .resource-publisher span{font-size:12px;color:var(--subtext,var(--text))}
+#cardDetailPage .resource-publisher strong{font-size:17px;color:var(--text);overflow-wrap:anywhere}

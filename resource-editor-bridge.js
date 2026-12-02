@@ -62,7 +62,7 @@ async function syncRevision(data){
 async function applySaved(data){
  if(root.adminProfile?.role==='contributor')root.adminEditableResourceIds?.add(data.resourceId);
  const box=document.getElementById('box'),old=box.querySelector('[data-card-id="'+CSS.escape(data.resourceId)+'"]'),scroll=document.getElementById('mainScroll'),top=scroll?.scrollTop||0;
- if(data.published){if(!data.metadata||data.metadata.id!==data.resourceId||!Array.isArray(data.metadata.images))return;const card=displayCard(data.resourceId,data.revision,data.metadata);card.dataset.hasExternal=data.hasExternal?'1':'0';card.dataset.hasCloud=data.hasCloud===false?'0':'1';if(old)old.replaceWith(card);else box.prepend(card);initSliderTrack(card.querySelector('.slider-box'))}
+ if(data.published){if(!data.metadata||data.metadata.id!==data.resourceId||!Array.isArray(data.metadata.images))return;const card=displayCard(data.resourceId,data.revision,data.metadata);card.dataset.detailPending='1';card.dataset.hasExternal=data.hasExternal?'1':'0';card.dataset.hasCloud=data.hasCloud===false?'0':'1';if(old)old.replaceWith(card);else box.prepend(card);initSliderTrack(card.querySelector('.slider-box'))}
  else old?.remove();
  initCardFavorites();refreshUI();root.ResourceSize?.render();root.ResourceWork?.render();initImagePreview();root.applyViewCounts?.();root.updateNavCounts?.();autoSave();if(scroll)scroll.scrollTop=top;
  await syncRevision(data);
