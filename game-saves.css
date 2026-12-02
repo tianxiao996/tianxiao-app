@@ -1,5 +1,5 @@
 /* Player saves share the palette and materials of the site's illustration theme. */
-.game-saves {
+dialog.game-saves {
  box-sizing:border-box; width:min(620px,calc(100vw - 32px)); max-height:min(820px,calc(100dvh - 64px));
  margin:auto; padding:0; overflow:hidden; color:var(--text); background:var(--bg);
  border:1px solid var(--border); border-radius:23px; box-shadow:var(--panel-shadow); font:inherit;
@@ -80,7 +80,7 @@ html[data-theme="dark"] .game-saves .sv-warning {color:#ffb3b7}
 .game-saves .sv-comment>p {margin:4px 0}
 #cardDetailBody .player-save-entry {background:var(--accent-soft);border:1px solid var(--rule);color:var(--primary-dark);width:100%;min-height:44px;font-size:15px}
 @media(max-width:600px){
- .game-saves {width:calc(100vw - 20px);max-height:calc(100dvh - 32px - env(safe-area-inset-bottom,0px));border-radius:19px}
+ dialog.game-saves {width:calc(100vw - 20px);max-height:calc(100dvh - 32px - env(safe-area-inset-bottom,0px));border-radius:19px}
  .game-saves .sv-head {padding:12px 14px}.game-saves h2 {font-size:18px}
  .game-saves .sv-main {padding:12px}.game-saves .sv-game {gap:10px;border-radius:16px}
  .game-saves .sv-game img {width:86px;height:70px;border-radius:13px 4px 4px 13px}.game-saves .sv-game strong {font-size:15px}
@@ -90,3 +90,9 @@ html[data-theme="dark"] .game-saves .sv-warning {color:#ffb3b7}
  .game-saves .sv-panel,.game-saves .sv-compose,.game-saves .sv-comments {padding:13px}
  .game-saves .sv-fields {grid-template-columns:1fr}.game-saves .sv-tags span {font-size:11px}
 }
+
+.game-saves .sv-list-status{margin:0 0 12px;color:var(--muted);font-size:14px}
+.game-saves .sv-list-status:empty{display:none}
+.game-saves-inline>.sv-toolbar{margin:0 0 16px;padding:0 0 12px;border-bottom:1px solid var(--story-line,var(--rule))}
+.game-saves-inline>.sv-toolbar h2{font:700 clamp(18px,1.6vw,22px)/1.45 var(--font-crayon,sans-serif)}
+.game-saves-inline>.sv-safety{margin:16px 0 0}

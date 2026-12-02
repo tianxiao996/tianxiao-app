@@ -36,31 +36,26 @@ html:root body #cardDetailPage :is(#cardDetailBackBtn,#cardDetailFavBtn) {
 #cardDetailPage button:focus-visible,#cardDetailPage [role=button]:focus-visible{
   outline:3px solid var(--primary)!important;outline-offset:2px;
 }
-#cardDetailPage .detail-hero {
+/* Keep gallery and information in separate cards. The inner column edges
+   match the site's existing cover and download controls. */
+#cardDetailPage .detail-hero{
+  --outer-pad:clamp(18px,2.5vw,34px);--inner-pad:clamp(6px,.8vw,12px);
+  display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,1fr);align-items:start;
   width:100%;max-width:var(--story-width);box-sizing:border-box;margin:0 auto;
-  position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,1fr);
-  align-items:center;gap:clamp(20px,3vw,44px);padding:clamp(18px,2.5vw,34px);
-  border:1px solid var(--story-line);border-radius:20px;
-  background:var(--story-paper);
-  background-image:linear-gradient(115deg,var(--story-paper) 58%,color-mix(in srgb,var(--story-tint) 55%,var(--story-paper)));
-  box-shadow:0 10px 32px rgba(55,51,88,.10);
+  column-gap:clamp(20px,3vw,44px);padding-inline:calc(var(--outer-pad) + 1px);
 }
-#cardDetailPage .detail-hero::before{
-  content:"";position:absolute;pointer-events:none;z-index:-1;
-  inset:6px;border:1px solid var(--story-line);border-radius:14px;
+#cardDetailPage :is(.detail-gallery-panel,.detail-summary){
+  --start-pad:var(--outer-pad);--end-pad:var(--inner-pad);
+  min-width:0;box-sizing:border-box;border:1px solid var(--story-line);border-radius:16px;
+  background:var(--story-paper);box-shadow:var(--shadow);
+  padding:clamp(16px,2vw,24px) var(--end-pad) clamp(16px,2vw,24px) var(--start-pad);
+  margin-inline:calc(0px - var(--start-pad) - 1px) calc(0px - var(--end-pad) - 1px);
 }
-#cardDetailPage .detail-summary{min-width:0}
-/* Four-point glints in the margin recall the chapter cards of a visual novel. */
-#cardDetailPage .detail-hero .detail-summary::before,
-#cardDetailPage .detail-hero .detail-summary::after{
-  content:"";position:absolute;pointer-events:none;z-index:-1;
-  clip-path:polygon(50% 0,61% 36%,100% 50%,61% 62%,50% 100%,38% 62%,0 50%,38% 36%);
-}
-#cardDetailPage .detail-hero .detail-summary::before{
-  right:25px;top:14px;width:26px;height:36px;background:var(--story-petal);opacity:.43;
-}
-#cardDetailPage .detail-hero .detail-summary::after{
-  right:57px;top:31px;width:11px;height:16px;background:var(--primary-light);opacity:.75;
+#cardDetailPage .detail-summary{
+  --start-pad:var(--inner-pad);--end-pad:var(--outer-pad);
+  padding-block:clamp(16px,1.8vw,24px);
+  display:flex;flex-direction:column;
+  align-self:start;
 }
 #cardDetailPage .detail-summary:only-child{grid-column:1/-1}
 html:root body #cardDetailPage #cardDetailBody .quiet-detail-meta{
@@ -69,12 +64,19 @@ html:root body #cardDetailPage #cardDetailBody .quiet-detail-meta{
 }
 html:root body #cardDetailPage .quiet-detail-meta .detail-title-gradient{
   font-family:"Songti SC","Noto Serif CJK SC",SimSun,serif!important;
-  font-size:clamp(23px,2.6vw,38px)!important;font-weight:700!important;line-height:1.32!important;
-  overflow-wrap:anywhere;text-wrap:pretty;letter-spacing:.025em;
+  font-size:1.25rem!important;font-weight:700!important;line-height:1.45!important;text-align:start;
+  white-space:pre-wrap;overflow-wrap:anywhere;letter-spacing:.01em;
+}
+#cardDetailPage .detail-original-title{
+  margin:5px 0 0;line-height:1.55;font-size:.875rem;color:var(--muted,var(--text));overflow-wrap:anywhere;
+}
+#cardDetailPage .detail-original-label{margin-inline-end:.6em;font-size:.8rem}
+#cardDetailPage #cardDetailBody .detail-original-title .resource-work-value{
+  display:inline;white-space:pre-wrap;color:inherit;font-weight:400;
 }
 #cardDetailPage .detail-catalog-code{
-  display:table;margin:0 0 10px;font:600 12px/1.6 var(--font-crayon,sans-serif);
-  letter-spacing:.06em;color:var(--story-accent);
+  display:inline;color:var(--story-accent);margin-inline-end:.4em;
+  font:650 .76em/1 var(--font-crayon,sans-serif);letter-spacing:.025em;
 }
 html:root body #cardDetailPage .quiet-detail-meta .detail-date{padding-top:7px!important;font-variant-numeric:tabular-nums}
 html:root body #cardDetailPage .quiet-detail-meta .detail-tags{gap:5px!important;padding:12px 0 0!important}
@@ -82,17 +84,19 @@ html:root body #cardDetailPage .detail-tag-chip{
   border-radius:5px!important;font-size:12px!important;font-weight:550!important;line-height:1.5;padding:2px 8px!important;
 }
 html:root body #cardDetailPage #cardDetailBody .resource-work-detail{
-  grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;padding-top:14px;margin:14px 0 0!important;
+  grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin:14px 0 0!important;
+}
+html:root body #cardDetailPage #cardDetailBody .resource-work-detail.has-work-fields{
+  padding-top:14px;
   border-top:1px solid var(--story-line);
 }
-#cardDetailPage #cardDetailBody .resource-work-detail [data-work-field=originalTitle]{grid-column:1/-1}
 #cardDetailPage #cardDetailBody .resource-work-detail .resource-work-field{gap:3px}
 #cardDetailPage #cardDetailBody .resource-work-value{
   display:block;background:transparent;color:var(--text);border:0;padding:0;min-height:0;line-height:1.5;font-weight:600;
 }
 #cardDetailPage #cardDetailBody .resource-work-actions{justify-content:flex-start;border:none;padding:0}
 html:root body #cardDetailPage #cardDetailBody .detail-actions{
-  width:100%!important;max-width:none!important;margin:16px 0 0!important;padding:0!important;
+  width:100%!important;max-width:none!important;margin:0!important;padding:0!important;
   display:flex!important;flex-flow:row wrap!important;gap:8px!important;
   box-shadow:none!important;border:0!important;background:transparent!important;backdrop-filter:none!important;
 }
@@ -108,7 +112,7 @@ html:root body #cardDetailPage #cardDetailBody .detail-actions button:first-chil
 html:root body #cardDetailPage #cardDetailBody .detail-gallery-wrap{
   width:100%!important;max-width:none!important;margin:0!important;padding:0!important;
   background:var(--story-paper)!important;border:1px solid var(--story-line)!important;border-radius:10px!important;
-  box-shadow:0 4px 13px rgba(44,48,75,.12)!important;align-self:center;
+  box-shadow:none!important;
 }
 html:root body #cardDetailPage .detail-gallery-wrap .img-wrap{padding:0!important}
 #cardDetailPage .detail-gallery-count:empty{display:none}
@@ -142,12 +146,38 @@ html:root body #cardDetailPage .detail-gallery-wrap .detail-thumb img{object-fit
 #cardDetailPage .detail-thumb-nav .detail-thumb-prev::before{transform:rotate(-135deg)}
 #cardDetailPage .detail-thumb-nav button:disabled{opacity:.28;cursor:default}
 #cardDetailPage .detail-thumb-nav :is(.detail-thumb-prev,.detail-thumb-next):enabled:hover{background:var(--soft)}
-html:root body #cardDetailPage #cardDetailBody>:is(.detail-synopsis,.comment-section){
-  box-sizing:border-box;width:100%!important;max-width:var(--story-width)!important;
-  margin:clamp(16px,2vw,26px) auto 0!important;padding:clamp(20px,3vw,38px)!important;
-  border:1px solid var(--story-line)!important;border-radius:5px 18px 5px 18px!important;
-  background:var(--story-paper)!important;box-shadow:var(--shadow)!important;
+#cardDetailPage .detail-content{
+  width:100%;max-width:var(--story-width);margin:clamp(16px,2vw,26px) auto 0;
 }
+html:root body #cardDetailPage .detail-tablist{
+  position:sticky;top:6px;z-index:3;display:flex;gap:4px;width:fit-content;max-width:100%;
+  box-sizing:border-box;padding:4px;border:1px solid var(--story-line);border-radius:12px;
+  background:var(--story-paper);box-shadow:var(--shadow);scroll-margin-block-start:8px;
+}
+html:root body #cardDetailPage .detail-tablist [role=tab]{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;
+  margin:0;padding:7px 16px;border:0!important;border-radius:8px;box-shadow:none!important;
+  color:var(--text)!important;background:transparent!important;cursor:pointer;white-space:nowrap;
+  font:600 14px/1.35 var(--font-crayon,sans-serif);
+}
+html:root body #cardDetailPage .detail-tablist [aria-selected=false]:hover{background:var(--soft)!important}
+html:root body #cardDetailPage .detail-tablist [aria-selected=true]{
+  color:var(--button-text)!important;background:var(--button)!important;
+}
+html:root:not([data-theme="dark"]) body #cardDetailPage .detail-tablist [aria-selected=true]{
+  color:#fff!important;background:#536d9c!important;
+}
+#cardDetailPage .detail-tab-panel{
+  box-sizing:border-box;margin:12px 0 0;padding:clamp(20px,3vw,38px);min-width:0;overflow-wrap:anywhere;
+  border:1px solid var(--story-line);border-radius:5px 18px 5px 18px;background:var(--story-paper);box-shadow:var(--shadow);
+}
+#cardDetailPage .detail-tab-panel[hidden]{display:none!important}
+#cardDetailPage .detail-tab-panel:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+html:root body #cardDetailPage .detail-tab-panel>:is(.detail-synopsis,.comment-section){
+  box-sizing:border-box;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;
+  border:0!important;background:transparent!important;box-shadow:none!important;
+}
+#cardDetailPage .detail-section-empty{margin:0;color:var(--subtext,var(--text))}
 #cardDetailPage .detail-synopsis{position:relative}
 #cardDetailPage .detail-section-title,#cardDetailPage #commentSection .comment-section-title{
   display:flex;align-items:center;gap:12px;color:var(--text)!important;
@@ -160,12 +190,21 @@ html:root body #cardDetailPage #cardDetailBody>:is(.detail-synopsis,.comment-sec
 #cardDetailPage .detail-synopsis .detail-desc-text{max-width:54em;line-height:1.95!important;font-size:15px!important}
 #cardDetailPage .comment-sort-bar{font-family:var(--font-crayon,sans-serif);margin-left:auto}
 @media(max-width:760px){
-  #cardDetailPage .detail-hero{grid-template-columns:minmax(0,1fr);gap:16px;padding:16px;border-radius:16px}
-  #cardDetailPage .detail-hero::before{inset:4px;border-radius:12px}
-  #cardDetailPage .detail-catalog-code{margin-bottom:4px}
+  #cardDetailPage .detail-hero{grid-template-columns:minmax(0,1fr);gap:8px;padding:0}
+  #cardDetailPage :is(.detail-gallery-panel,.detail-summary){margin:0;padding:16px}
+  #cardDetailPage .detail-gallery-panel{padding-block:4px}
+  #cardDetailPage .detail-summary{min-block-size:0;padding-block-start:14px}
+  html:root body #cardDetailPage .quiet-detail-meta .detail-title-gradient{font-size:1.125rem!important}
   #cardDetailPage .detail-thumb{flex-basis:54px;width:54px;height:41px}
-  html:root body #cardDetailPage #cardDetailBody>.detail-synopsis,html:root body #cardDetailPage #cardDetailBody>.comment-section{padding:18px!important}
+  #cardDetailPage .detail-tab-panel{padding:18px}
+  html:root body #cardDetailPage .detail-tablist{width:100%}
+  html:root body #cardDetailPage .detail-tablist [role=tab]{flex:1 1 0;min-width:0;gap:4px;padding:7px 3px;min-height:44px}
+  #cardDetailPage .detail-tablist svg{width:16px;height:16px;flex:none}
   #cardDetailPage .detail-synopsis .detail-desc-text{font-size:14px!important}
+}
+
+@media(max-width:420px){
+  #cardDetailPage .detail-tablist svg{display:none}
 }
 
 /* Keep each carousel slot, thumbnail and zoomed image independent on a failed request. */
@@ -186,10 +225,9 @@ html:root body button.resource-image-retry:disabled{cursor:wait}
 }
 #cardDetailPage .detail-thumb[data-image-retrying]::after{content:"加载中"}
 
-html:root body #cardDetailPage #cardDetailBody>.resource-publisher{
- display:flex;align-items:center;gap:12px;box-sizing:border-box;width:100%;max-width:var(--story-width);
- margin:clamp(16px,2vw,26px) auto 0;padding:13px clamp(18px,3vw,38px);
- border:1px solid var(--story-line);border-radius:5px 18px 5px 18px;background:var(--story-paper);color:var(--text);box-shadow:var(--shadow)
+#cardDetailPage #detail-panel-intro>.resource-publisher{
+ display:flex;align-items:center;gap:12px;box-sizing:border-box;
+ margin:0 0 clamp(16px,2vw,24px);padding-bottom:16px;border-bottom:1px solid var(--story-line);color:var(--text);
 }
 #cardDetailPage .resource-publisher>img,#cardDetailPage .resource-publisher>.resource-publisher-initial{flex:none;box-sizing:border-box;width:48px;height:48px;border-radius:50%;object-fit:cover;background:var(--soft);border:1px solid var(--story-line)}
 #cardDetailPage .resource-publisher>.resource-publisher-initial{display:grid;place-items:center;font-size:19px;color:var(--text)}

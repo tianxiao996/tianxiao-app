@@ -33,7 +33,8 @@
  const close=btn('关闭',()=>dialog.close(),'icon','close');
  nav.append(heading);head.append(nav,close);dialog.append(head,status,main);document.body.append(dialog);
  let card='',game='',source=null,entry=null,epoch=0;
- let saveProbe = null;
+ let saveProbe = null, modalSection = null;
+ const mountedSections=new WeakMap();
 
  function cancelSaveProbe() {
   saveProbe?.abort();
@@ -117,7 +118,7 @@
   heading.textContent=title;nav.append(heading);main.replaceChildren();main.scrollTop=0;notice('');
   if(!dialog.open)dialog.showModal();
  }
- function login(){if(token())return true;dialog.close();openUserModal();showToast('请登录后继续');return false}
+ function login(){if(token())return true;if(dialog.open)dialog.close();else modalSection=null;openUserModal();showToast('请登录后继续');return false}
  async function api(action,params={},method='GET',data,signal){
   const auth=token(),headers=auth?{Authorization:'Bearer '+auth}:{};
   if(data)headers['Content-Type']='application/json';
@@ -127,7 +128,13 @@
  function label(text,control){const node=el('label',text,'sv-field');node.append(control);return node}
  function size(n){return n>=1048576?(n/1048576).toFixed(2)+' MiB':n>=1024?(n/1024).toFixed(1)+' KiB':n+' 字节'}
  function syncCount(b,id){api('count',{card:id}).then(j=>{b.querySelector('span').textContent='玩家存档（'+j.count+'）'}).catch(()=>{})}
- dialog.addEventListener('close',()=>{if(dialog.open)return;cancelSaveProbe();epoch++;main.replaceChildren();if(entry?.isConnected)syncCount(entry,card)});
+ dialog.addEventListener('close',()=>{
+  if(dialog.open)return;
+  cancelSaveProbe();epoch++;main.replaceChildren();
+  if(entry?.isConnected)syncCount(entry,card);
+  if(modalSection?.panel.isConnected&&!modalSection.panel.hidden&&document.activeElement===document.body)modalSection.panel.focus({preventScroll:true});
+  modalSection=null;entry=null;source=null;
+ });
  function artwork(id,from){
   const host=from||document.querySelector('#box [data-card-id="'+CSS.escape(id)+'"]');
   const img=host?.querySelector('.slider-box img,.card-thumb img');
@@ -149,7 +156,6 @@
  function empty(text,action){
   const node=el('div',null,'sv-empty');node.append(icon('archive'),el('p',text));if(action)node.append(action);return node;
  }
- const share=()=>btn('分享存档',()=>{if(login())submitForm()},'primary','plus');
  function scanPanel(){
   const panel=el('aside',null,'sv-safety');
   const title=el('strong','存档文件查毒');
@@ -166,35 +172,92 @@
   panel.append(title,el('p','使用前请任选一个网站，上传下载好的存档或压缩包进行检测。样本可能被共享，请勿上传含个人信息的文件。'),links);
   return panel;
  }
+ function returnToList(mine){
+  if(!mine&&modalSection){dialog.close();return}
+  return showList(mine);
+ }
+ function mountSection(panel,{id,title,card:sourceCard}){
+  if(!id||!panel.isConnected)return;
+  const mounted=mountedSections.get(panel);
+  if(mounted?.id===id&&mounted.session===token()&&panel.contains(mounted.host))return;
+  const host=el('div',null,'game-saves game-saves-inline'),section={panel,host,id,title,sourceCard,session:token()};
+  mountedSections.set(panel,section);panel.replaceChildren(host);renderSection(section);
+ }
+ function renderSection(section){
+  section.session=token();
+  section.host.replaceChildren();
+  return renderSaveList(section.host,section.id,false,section);
+ }
+ function refreshSection(id){
+  const host=document.querySelector('#cardDetailBody .game-saves-inline');
+  const section=host&&mountedSections.get(host.parentElement);
+  if(section?.id===id)return renderSection(section);
+ }
  async function showList(mine=false){
   if(mine&&!login())return;
-  view(mine?'我的投稿':'玩家存档',mine&&card?()=>showList(false):null);const turn=epoch;
+  view(mine?'我的投稿':'玩家存档',mine&&card?()=>returnToList(false):null);
   if(!mine)main.append(gameStrip(game,card,source),scanPanel());
-  const bar=el('div',null,'sv-toolbar'),count=el('h3',mine?'已发布的存档':'存档列表'),actions=el('div',null,'sv-actions');
-  bar.append(count,actions);if(!mine)actions.append(btn('我的投稿',()=>showList(true),'text','user'));
-  const list=el('div',null,'sv-list');main.append(bar,list);let offset=0;
-  async function load(){
-   const j=await api(mine?'mine':'list',{card,offset});if(turn!==epoch)return;
-   list.querySelector('.save-more')?.remove();
-   if(!offset){if(j.items.length&&!mine)actions.append(share());else if(!j.items.length)list.append(empty(mine?'还没有存档投稿':'这款游戏还没有玩家分享存档。',mine?null:share()))}
-   for(const item of j.items){
-    const row=el('article',null,'sv-card'+(item.reports>=10?' sv-risk':'')),body=el('div',null,'sv-card-body'),top=el('div',null,'sv-card-top'),bottom=el('div',null,'sv-card-bottom');
-    const thumb=el('div',null,'sv-filemark'),photo=mine?artwork(item.card):null;thumb.append(photo||icon('file'));if(photo)thumb.classList.add('sv-cover');
-    const title=el('h4',mine?item.title:(item.note||item.authorName+'的存档'));top.append(title);body.append(top);
-    if(mine&&item.note)body.append(el('p',item.note,'sv-note'));
-    body.append(chips(item));bottom.append(byline(item.authorName,item.created));
-    const tools=el('div',null,'sv-actions');
-    if(mine)tools.append(btn('删除投稿',async()=>{if(!confirm('确定删除这份存档投稿及其评论？网盘里的原文件由你管理。'))return;await api('item',{id:item.id},'DELETE');if(turn===epoch)await showList(true)},'text'));
-    if(item.reports<15)tools.append(btn('查看存档',()=>detail(item,mine),'open','arrow'));bottom.append(tools);
-    if(item.reports>=10)body.append(warning(item));body.append(bottom);row.append(thumb,body);list.append(row);
+  return renderSaveList(main,card,mine,null);
+ }
+ async function renderSaveList(target,resourceId,mine,section){
+  const turn=epoch;
+  const bar=el('div',null,'sv-toolbar'),headingText=section?'玩家存档':mine?'已发布的存档':'存档列表';
+  bar.append(el(section?'h2':'h3',headingText));
+  const actions=el('div',null,'sv-actions');bar.append(actions);
+  function open(action){
+   if(section){
+    modalSection=section;card=section.id;game=section.title;source=section.sourceCard;entry=null;
    }
-   offset+=j.items.length;
-   if(j.more){const more=btn('加载更多',load);more.classList.add('save-more');list.append(more)}
+   return action();
   }
-  try{await load()}catch(e){if(turn===epoch){notice(e.message);list.append(btn('重试',()=>showList(mine)))}}
+  const share=()=>btn('分享存档',()=>open(()=>{if(login())submitForm()}),'primary','plus');
+  if(!mine)actions.append(btn('我的投稿',()=>open(()=>showList(true)),'text','user'));
+  const list=el('div',null,'sv-list');
+  const listStatus=el('p','正在读取存档…','sv-list-status');listStatus.setAttribute('role','status');
+  target.append(bar,listStatus,list);
+  if(section)target.append(scanPanel());
+  let offset=0;
+  const active=()=>list.isConnected&&(section!==null||turn===epoch);
+  async function load(){
+   listStatus.textContent='正在读取存档…';
+   try{
+    const j=await api(mine?'mine':'list',{card:resourceId,offset});
+    if(!active())return;
+    list.querySelector('.save-more')?.remove();
+    listStatus.textContent='';
+    if(!offset){
+     if(j.items.length&&!mine)actions.append(share());
+     else if(!j.items.length)list.append(empty(mine?'还没有存档投稿':'这款游戏还没有玩家分享存档。',mine?null:share()));
+    }
+    for(const item of j.items){
+     const row=el('article',null,'sv-card'+(item.reports>=10?' sv-risk':'')),body=el('div',null,'sv-card-body'),top=el('div',null,'sv-card-top'),bottom=el('div',null,'sv-card-bottom');
+     const thumb=el('div',null,'sv-filemark'),photo=mine?artwork(item.card):null;thumb.append(photo||icon('file'));if(photo)thumb.classList.add('sv-cover');
+     const title=el('h4',mine?item.title:(item.note||item.authorName+'的存档'));top.append(title);body.append(top);
+     if(mine&&item.note)body.append(el('p',item.note,'sv-note'));
+     body.append(chips(item));bottom.append(byline(item.authorName,item.created));
+     const tools=el('div',null,'sv-actions');
+     if(mine)tools.append(btn('删除投稿',async()=>{
+      if(!confirm('确定删除这份存档投稿及其评论？网盘里的原文件由你管理。'))return;
+      await api('item',{id:item.id},'DELETE');refreshSection(item.card);
+      if(turn===epoch)await showList(true);
+     },'text'));
+     if(item.reports<15)tools.append(btn('查看存档',()=>open(()=>detail(item,mine)),'open','arrow'));bottom.append(tools);
+     if(item.reports>=10)body.append(warning(item));body.append(bottom);row.append(thumb,body);list.append(row);
+    }
+    offset+=j.items.length;
+    if(j.more){const more=btn('加载更多',load);more.classList.add('save-more');list.append(more)}
+   }catch(e){
+    if(!active())return;
+    listStatus.textContent=e.message||'读取存档失败，请重试';
+    if(!list.querySelector('.save-more')){
+     const retry=btn('重试',load);retry.classList.add('save-more');list.append(retry);
+    }
+   }
+  }
+  return load();
  }
  function submitForm(){
-  view('分享存档',()=>showList(false));
+  view('分享存档',()=>returnToList(false));
   const turn=epoch, owner=token(), resourceId=card;
   const form=el('form',null,'sv-compose'), draft=el('textarea'), feedback=el('small','', 'sv-help');
   const url=el('input'), code=el('input'), note=el('textarea'), send=el('button','发布存档','sv-btn sv-primary');
@@ -289,15 +352,15 @@
    send.disabled=true;notice('正在核实文件数量和大小…');
    try{
     await api('submit',{card:resourceId},'POST',{url:target,code:code.value.trim(),note:note.value});
-    if(epoch===turn)await showList(false);
+    refreshSection(resourceId);if(epoch===turn)await returnToList(false);
    }catch(err){if(epoch===turn)notice(err.message)}finally{send.disabled=false}
   });
  }
  function detail(item,mine){
-  view('存档详情',()=>showList(mine));const turn=epoch;
+  view('存档详情',()=>returnToList(mine));const turn=epoch;
   const info=el('div',null,'sv-panel'),links=el('div',null,'sv-links'),tools=el('div',null,'sv-actions');
   info.append(el('h3',item.note||item.authorName+'的存档'),chips(item),byline(item.authorName,item.created));if(item.reports>=10)info.append(warning(item));
-  tools.append(btn('举报投毒',async()=>{if(!login()||!confirm('确认举报这份存档可能含有恶意文件？'))return;await api('report',{id:item.id},'POST');if(turn===epoch){await showList(mine);notice('举报已记录')}},'text'));
+  tools.append(btn('举报投毒',async()=>{if(!login()||!confirm('确认举报这份存档可能含有恶意文件？'))return;await api('report',{id:item.id},'POST');refreshSection(item.card);if(turn===epoch){await returnToList(mine);if(dialog.open)notice('举报已记录');else showToast('举报已记录')}},'text'));
   info.append(scanPanel(),links,tools);
   displaySaveAccess(links, item, turn);
   const comments=el('section',null,'sv-comments'),form=el('form'),input=el('textarea'),to=el('small'),send=el('button','发表评论','sv-btn sv-secondary'),list=el('div');
@@ -317,7 +380,8 @@
   load(true).catch(e=>{if(turn===epoch)notice(e.message)});
  }
  window.gameSaveButton=(id,title,from)=>{
-  const b=btn('玩家存档',()=>{card=id;game=title;source=from;entry=b;return showList(false)},'secondary','archive');b.dataset.card=id;syncCount(b,id);return b;
+  const b=btn('玩家存档',()=>{modalSection=null;card=id;game=title;source=from;entry=b;return showList(false)},'secondary','archive');b.dataset.card=id;syncCount(b,id);return b;
  };
- window.openMyGameSaves=()=>{card='';game='';source=null;entry=null;return showList(true)};
+ window.GameSaveSection={mount:mountSection};
+ window.openMyGameSaves=()=>{modalSection=null;card='';game='';source=null;entry=null;return showList(true)};
 })();
