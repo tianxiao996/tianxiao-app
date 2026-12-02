@@ -37,7 +37,7 @@ function information(card,detailView=false){
 function render(){for(const card of document.querySelectorAll('#box>.card')){const info=card.querySelector('.info-box'),description=info?.querySelector('.desc-wrap');if(!info||!description)continue;info.querySelector(':scope>.resource-work-meta')?.remove();const row=information(card);if(row)description.before(row)}}
 function publisherCard(card){
  const name=card.dataset.resourcePublisher?.trim();
- if(!name)return null;
+ if(!name&&!card.dataset.resourcePublisherAvatar)return null;
  const section=document.createElement('section');section.className='resource-publisher';section.setAttribute('aria-label','发布者');
  const image=document.createElement('img');image.width=48;image.height=48;image.alt='';
  const defaultAvatar='/assets/default-avatar.jpg';
@@ -48,12 +48,15 @@ function publisherCard(card){
  }catch{/* Use the site's default portrait if the stored URL is invalid. */}
  image.onerror=()=>{
   if(avatar!==defaultAvatar){avatar=defaultAvatar;image.src=avatar;return}
+  if(!name){image.remove();return}
   const initial=document.createElement('span');initial.className='resource-publisher-initial';
   initial.setAttribute('aria-hidden','true');initial.textContent=Array.from(name)[0];image.replaceWith(initial);
  };
  image.src=avatar;
- const text=document.createElement('div'),label=document.createElement('span'),value=document.createElement('strong');
- label.textContent='发布者';value.textContent=name;text.append(label,value);section.append(image,text);
+ const text=document.createElement('div'),label=document.createElement('span');
+ label.textContent='发布者';text.append(label);
+ if(name){const value=document.createElement('strong');value.textContent=name;text.append(value)}
+ section.append(image,text);
  return section;
 }
 let detailGeneration=0;
