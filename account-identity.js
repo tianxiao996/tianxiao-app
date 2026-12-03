@@ -49,10 +49,15 @@ async function refreshAdminIdentity(){
  if(loading)return loading;const token=sessionStorage.getItem('ADMIN_TOKEN');if(!token)return;
  const turn=++epoch;loading=(async()=>{
   const j=await api('/api/account/session');if(turn!==epoch||token!==sessionStorage.getItem('ADMIN_TOKEN'))return;
+  const previous=currentUser;
   currentUser={...j.account,sessionToken:token,isAdmin:true};localStorage.removeItem('tx_user');_userHomeData=null;_isUserBanned=false;_banInfo=null;
   favorites=new Set(j.favorites||[]);saveFavorites();initCardFavorites();updateUserEntryBtn();showAccountData(currentUser);
   if(window.adminProfile)window.adminProfile.displayName=currentUser.username;
-  if(currentCommentCardId)loadComments(currentCommentCardId);return currentUser;
+  if(currentCommentCardId){
+   if(previous?.sessionToken!==token||previous?.username!==currentUser.username)loadComments(currentCommentCardId);
+   else if(previous.avatar!==currentUser.avatar)updateOpenCommentAvatar(currentUser);
+  }
+  return currentUser;
  })().catch(e=>{if(token===sessionStorage.getItem('ADMIN_TOKEN')&&turn===epoch){$('adminIdentityStatus').textContent=e.message;if(e.status===401){sessionStorage.removeItem('ADMIN_TOKEN');clearSocial();clearAdminView();showToast('管理员登录已过期，请重新登录')}}throw e}).finally(()=>loading=null);return loading;
 }
 function openAdminAccount(){
@@ -66,7 +71,8 @@ function openAdminAccount(){
   $('adminNickname').value='';$('adminFavoriteCount').textContent='';$('adminMailboxHint').textContent='';
  }
  $('adminIdentityStatus').textContent='';dialog.showModal();
- refreshAdminIdentity().catch(()=>{});
+ $('adminAvatarButton').disabled=true;
+ refreshAdminIdentity().then(account=>{if(account)$('adminAvatarButton').disabled=false}).catch(()=>{});
 }
 function closeAccount(){if($('adminIdentityDialog').open)$('adminIdentityDialog').close();focusReturn?.focus();focusReturn=null}
 const dialog=document.createElement('dialog');dialog.id='adminIdentityDialog';dialog.setAttribute('aria-labelledby','adminIdentityTitle');
@@ -91,7 +97,8 @@ dialog.innerHTML=`
  </div>
  <div class="identity-scroll">
   <div class="identity-profile">
-   <div class="identity-portrait"><span id="adminAvatarInitial" aria-hidden="true"></span><img id="adminPublicAvatar" alt="" hidden></div>
+   <button type="button" id="adminAvatarButton" class="identity-portrait" aria-label="更换头像" aria-haspopup="dialog" disabled><span id="adminAvatarInitial" aria-hidden="true"></span><img id="adminPublicAvatar" alt="" hidden><span class="identity-avatar-label">更换头像</span></button>
+   <input id="adminAvatarFile" type="file" accept="image/jpeg,image/png,image/webp" hidden>
    <div class="identity-name"><strong id="adminPublicName">读取账号中…</strong><span id="adminPublicRole"></span></div>
   </div>
   <section class="identity-content">
@@ -114,6 +121,25 @@ dialog.innerHTML=`
   <div class="identity-footer"><button id="adminAccountLogout" type="button">${icon('leave')}退出管理员账号</button></div>
  </div>`;
 document.body.append(dialog);$('closeAdminIdentity').onclick=closeAccount;
+$('adminAvatarButton').onclick=chooseUserAvatar;
+$('adminAvatarFile').onchange=event=>onUserAvatarFile(event.currentTarget);
+window.addEventListener('account-avatar-updated',async()=>{
+ if(!currentUser?.isAdmin||currentUser.sessionToken!==sessionStorage.getItem('ADMIN_TOKEN'))return;
+ showAccountData(currentUser);
+ $('adminIdentityStatus').textContent='头像已更新';
+ // Revalidate publisher portraits in cards loaded with the full administrator list.
+ for(const card of document.querySelectorAll('#box>.card[data-resource-publisher-avatar]'))card.dataset.detailPending='1';
+ const card=_cardDetailSource,id=card?.dataset.cardId;
+ if(!id)return;
+ try{
+  const response=await fetch(WORKER_BASE+'/api/resource-detail?id='+encodeURIComponent(id),{cache:'no-cache'});
+  if(!response.ok)return;
+  const {metadata}=await response.json();
+  if(_cardDetailSource!==card||metadata?.id!==id||!metadata.publisherAvatar)return;
+  card.dataset.resourcePublisherAvatar=metadata.publisherAvatar;
+  window.ResourceWork?.detail(card);
+ }catch{/* Reopening the detail retries its public metadata. */}
+});
 $('adminPublicAvatar').onerror=()=>{$('adminPublicAvatar').hidden=true};
 $('adminNicknameEditor').addEventListener('toggle',()=>{
  if($('adminNicknameEditor').open){

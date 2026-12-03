@@ -21,7 +21,7 @@ if(inMainSite){
   if(!wholePanel&&$('candidateDetail').open){
    if(voteSession){if(!voteSession.sending)cancelVote();return false}
    if(busy){message('正在提交，请稍候。');return false}
-   if($('imageDialog').open)closeLarge();else returnToCandidates();
+   returnToCandidates();
    return false;
   }
   if(!busy||voteSession&&!voteSession.sending)return true;
@@ -32,7 +32,7 @@ if(inMainSite){
 }
 
 const API='https://api.tian-xiao.com',$=id=>document.getElementById(id),PHASE={submission:'征集投稿',voting:'开放投票',closed:'已结束'};
-let account=null,active=null,busy=false,selection=0,previewURLs=[],deadlineTimer=null,viewing=null,returnFocus=null;
+let account=null,active=null,busy=false,selection=0,previewURLs=[],deadlineTimer=null;
 const token=()=>sessionStorage.getItem('ADMIN_TOKEN')||(()=>{try{return JSON.parse(localStorage.getItem('tx_user')||'{}').sessionToken||''}catch(_){return ''}})();
 function message(text,error=false){
  for(const el of [$('status'),candidateDialog.querySelector('.candidate-status')]){
@@ -106,12 +106,8 @@ function startDeadline(p){
  if(p.status!=='closed')deadlineTimer=setInterval(tick,1000);
  tick();
 }
-function showLarge(entry,index){returnFocus=document.activeElement;viewing={entry,index};if(!$('imageDialog').open)$('imageDialog').showModal();paintLarge();$('closeImage').focus()}
-function paintLarge(){if(!viewing)return;const {entry,index}=viewing;$('largeImage').src=API+entry.imageUrls[index];$('largeImage').alt=entry.title+'，第'+(index+1)+'张';$('imageCaption').textContent=entry.title+' · '+(index+1)+'/'+entry.imageUrls.length;$('previousImage').disabled=index===0;$('nextImage').disabled=index===entry.imageUrls.length-1}
-function closeLarge(){if($('imageDialog').open)$('imageDialog').close();viewing=null;$('largeImage').removeAttribute('src');if(returnFocus?.isConnected)returnFocus.focus();returnFocus=null}
 function gallery(entry){
- const wrap=node('div',undefined,'entry-gallery'),main=node('button',undefined,'gallery-main'),img=node('img');let current=0;main.type='button';main.setAttribute('aria-label','放大查看「'+entry.title+'」');img.src=API+entry.imageUrls[0];img.alt=entry.title;img.loading='lazy';img.onerror=()=>{img.alt='图片加载失败，请刷新重试'};main.append(img);main.onclick=()=>showLarge(entry,current);wrap.append(main);
- if(entry.imageUrls.length>1){const strip=node('div',undefined,'gallery-thumbs');entry.imageUrls.forEach((url,index)=>{const b=node('button');b.type='button';b.setAttribute('aria-label','查看第'+(index+1)+'张图片');b.setAttribute('aria-pressed',String(index===0));const thumb=node('img');thumb.src=API+url;thumb.alt='第'+(index+1)+'张';thumb.loading='lazy';b.append(thumb);b.onclick=()=>{current=index;img.src=API+url;for(const other of strip.children)other.setAttribute('aria-pressed',String(other===b))};strip.append(b)});wrap.append(strip)}return wrap;
+ return ResourceGallery.makeGallery(entry.imageUrls.map(path=>API+path),entry.title,null,{inlineNavigation:true});
 }
 const candidateDialog=$('candidateDetail');
 let ballotView=null,candidateId=null,candidateBackPending=false;
@@ -129,7 +125,6 @@ function returnToCandidates(){
  }else closeCandidate();
 }
 function closeCandidate(){
- if($('imageDialog').open)closeLarge();
  if(!candidateDialog.open)return;
  const previous=candidateId;
  candidateDialog.close();
@@ -152,11 +147,9 @@ function syncCandidate(){
 }
 candidateDialog.addEventListener('cancel',event=>{event.preventDefault();returnToCandidates()});
 window.addEventListener('popstate',()=>{
- if(candidateDialog.open&&($('imageDialog').open||busy)){
-  // Keep the candidate's history entry while Back dismisses its top layer.
+ if(candidateDialog.open&&busy){
   history.pushState({...history.state,pollListId:active.id,pollCandidate:{pollId:active.id,id:candidateId}},'');
-  if($('imageDialog').open)closeLarge();
-  else if(voteSession&&!voteSession.sending)cancelVote();
+  if(voteSession&&!voteSession.sending)cancelVote();
   else message('正在提交，请稍候。');
   return;
  }
@@ -170,6 +163,52 @@ function entryMetadata(entry){
  if(entry.gameSize)group.append(node('span',entry.gameSize,'size-tag'));
  group.append(node('span',entry.mine?'我的投稿':entry.submitterName+' 投稿'));
  return group;
+}
+function renderEntryCover(stage,entry,open){
+ const frame=stage.querySelector('.entry-cover-frame'),images=entry.imageUrls;
+ const count=node('span',undefined,'entry-cover-count');
+ let index=0,swipeUntil=0;
+ function show(next,lazy=false){
+  index=(next+images.length)%images.length;
+  const image=node('img',undefined,'entry-cover');
+  image.loading=lazy?'lazy':'eager';
+  image.alt=entry.title+'，第 '+(index+1)+' 张';
+  frame.replaceChildren(image);
+  ResourceGallery.bindImgEvents(image);
+  image.src=API+images[index];
+  count.textContent=(index+1)+' / '+images.length;
+ }
+ if(images.length)show(0,true);
+ if(images.length<2){
+  const coverOpen=node('button',undefined,'entry-cover-open');
+  coverOpen.type='button';coverOpen.tabIndex=-1;
+  coverOpen.setAttribute('aria-haspopup','dialog');
+  coverOpen.setAttribute('aria-label',open.getAttribute('aria-label'));
+  coverOpen.onclick=()=>open.click();
+  stage.append(coverOpen);
+  return;
+ }
+ stage.setAttribute('role','group');
+ stage.setAttribute('aria-label','「'+entry.title+'」的图片');
+ count.setAttribute('aria-live','polite');
+ stage.append(count);
+ for(const direction of [-1,1]){
+  const button=node('button',undefined,'entry-cover-turn '+(direction<0?'entry-cover-prev':'entry-cover-next'));
+  button.type='button';
+  button.setAttribute('aria-label',direction<0?'上一张图片':'下一张图片');
+  button.onclick=event=>{if(!event.detail||Date.now()>=swipeUntil)show(index+direction)};
+  stage.append(button);
+ }
+ stage.onkeydown=event=>{
+  if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+  if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
+  event.preventDefault();
+  show(index+(event.key==='ArrowLeft'?-1:1));
+ };
+ ResourceGallery.listenForSwipe(stage,direction=>{
+  swipeUntil=Date.now()+500;
+  show(index+direction);
+ });
 }
 function renderBallot(p,find){
  const entries=find('.entries'),form=find('.vote-form'),submit=find('.submit-ballot');
@@ -266,11 +305,12 @@ function renderBallot(p,find){
  }
  for(const entry of p.entries){
   const card=$('candidateCardTemplate').content.firstElementChild.cloneNode(true);
-  const open=card.querySelector('.entry-open'),cover=card.querySelector('.entry-cover'),row=card.querySelector('.vote-row');
+  const open=card.querySelector('.entry-open'),row=card.querySelector('.vote-row');
   card.querySelector('.entry-title').textContent=entry.title;
   card.querySelector('.entry-metadata').append(entryMetadata(entry));
-  cover.src=API+entry.imageUrls[0];open.setAttribute('aria-label','查看「'+entry.title+'」详情');
+  open.setAttribute('aria-label','查看「'+entry.title+'」详情');
   open.onclick=()=>showCandidate(entry.id);buttons.set(entry.id,open);
+  renderEntryCover(card.querySelector('.entry-media'),entry,open);
   if(p.resultsVisible)row.append(node('strong',entry.votes+' 票'));
   const controls={element:card};
   if(p.status==='voting'){
@@ -288,7 +328,7 @@ function renderBallot(p,find){
  return {buttons,detail,update,expired};
 }
 function render(){
- clearPreviews();clearInterval(deadlineTimer);if($('imageDialog').open)closeLarge();const p=active,fragment=$('detailTemplate').content.cloneNode(true),find=s=>fragment.querySelector(s),myEntry=p.entries.find(e=>e.mine);
+ clearPreviews();clearInterval(deadlineTimer);const p=active,fragment=$('detailTemplate').content.cloneNode(true),find=s=>fragment.querySelector(s),myEntry=p.entries.find(e=>e.mine);
  find('.poll-heading').dataset.phase=p.status;find('.entry-count').textContent=String(p.entries.length);
  find('.title').textContent=p.title;find('.phase').textContent=PHASE[p.status];find('.description').textContent=p.description;
  find('.meta').textContent=p.creatorName+' 发起';
@@ -415,118 +455,93 @@ async function mutate(action,success){
 async function compress(file,maxEdge=960){
  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>12*1024*1024)throw Error('请选择12MB以内的JPG、PNG或WebP图片');const image=await createImageBitmap(file);try{if(!image.width||!image.height||image.width*image.height>40000000)throw Error('图片尺寸过大');const scale=Math.min(1,maxEdge/Math.max(image.width,image.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);for(const type of ['image/webp','image/jpeg']){if(type==='image/jpeg'){const paint=canvas.getContext('2d');paint.globalCompositeOperation='destination-over';paint.fillStyle='#fff';paint.fillRect(0,0,canvas.width,canvas.height);paint.globalCompositeOperation='source-over'}for(const quality of [.8,.65,.5]){const blob=await new Promise(r=>canvas.toBlob(r,type,quality));if(blob&&blob.size<=800000&&['image/webp','image/png','image/jpeg'].includes(blob.type))return blob;if(blob?.type!==type)break}}throw Error('图片仍过大，请选择较小的图片')}finally{image.close()}
 }
-// Runs inside the voting page's existing scope; no second account or API client.
-let carousel={slides:[],canManage:false,maxSlides:20},carouselCurrent=null,carouselTimer=null,carouselHovered=false,carouselFocused=false,carouselUploadTarget=null;
-const carouselReduced=matchMedia('(prefers-reduced-motion:reduce)');
-let carouselShownId=null,carouselPending=null;
-function carouselSlide(){return carousel.slides.find(s=>s.id===carouselCurrent)||null}
-function carouselSchedule(){
- clearTimeout(carouselTimer);
- if(carouselPending||carousel.slides.filter(s=>s.imageUrl).length<2||carouselReduced.matches||document.hidden||carouselHovered||carouselFocused||!carouselSlide()?.imageUrl)return;
- carouselTimer=setTimeout(()=>{if(!busy){const ready=carousel.slides.filter(s=>s.imageUrl),i=ready.findIndex(s=>s.id===carouselCurrent);carouselCurrent=ready[(i+1)%ready.length].id;paintCarousel()}else carouselSchedule()},6000);
+let carousel={slides:[],canManage:false,maxSlides:20},carouselUploadTarget=null;
+const carouselReduced=matchMedia('(prefers-reduced-motion: reduce)');
+const pollBanner=SiteCarousel.create({
+ section:$('pollCarousel'),track:$('carouselTrack'),
+ canNavigate:()=>!busy,
+ nextAutoIndex(index){
+  if(busy||carouselReduced.matches||!carousel.slides[index]?.imageUrl)return null;
+  return nextImageIndex(index);
+ },
+ onChange(index,manual){
+  carouselControls();
+  loadSlideImage(index,manual,true);
+  const next=nextImageIndex(index);
+  if(next!==index)loadSlideImage(next,false,false);
+ }
+});
+function carouselSlide(){return carousel.slides[pollBanner.index]||null}
+function nextImageIndex(index){
+ const count=carousel.slides.length;
+ for(let offset=1;offset<count;offset++){
+  const next=(index+offset)%count;
+  if(carousel.slides[next].imageUrl)return next;
+ }
+ return index;
 }
 function carouselControls(){
- const region=$('pollCarousel'),slide=carouselSlide(),dots=$('carouselDots');
- region.hidden=!carousel.canManage&&!carousel.slides.some(s=>s.imageUrl);
+ const slide=carouselSlide(),count=carousel.slides.length;
+ $('pollCarousel').hidden=!carousel.canManage&&!count;
  $('carouselTools').hidden=!carousel.canManage;
- $('carouselNew').disabled=busy;
- $('carouselDelete').disabled=busy||!!carouselPending||!slide?.canEdit;
- $('carouselUpload').disabled=busy||!!carouselPending||!!slide&&!slide.canEdit;
- $('carouselPrevious').hidden=$('carouselNext').hidden=carousel.slides.length<2;
+ $('carouselNew').disabled=busy||count>=carousel.maxSlides;
+ $('carouselDelete').disabled=busy||!slide?.canEdit;
+ $('carouselUpload').disabled=busy||!!slide&&!slide.canEdit;
+ $('carouselPrevious').hidden=$('carouselNext').hidden=count<2;
  $('carouselPrevious').disabled=$('carouselNext').disabled=busy;
- const index=carousel.slides.findIndex(s=>s.id===carouselShownId);
- $('carouselPosition').textContent=(index>=0?index+1:carousel.slides.length?'…':0)+' / '+carousel.slides.length;
- if(dots.children.length!==carousel.slides.length||carousel.slides.some((s,i)=>dots.children[i].dataset.id!==s.id)){
-  dots.replaceChildren(...carousel.slides.map((s,i)=>{
-   const button=node('button');
-   button.type='button';button.dataset.id=s.id;button.setAttribute('aria-label','查看第'+(i+1)+'张轮播图');
-   button.onclick=()=>{carouselCurrent=s.id;paintCarousel()};
-   return button;
-  }));
- }
- for(const dot of dots.children){
-  dot.disabled=busy;
-  dot.setAttribute('aria-pressed',String(dot.dataset.id===carouselShownId));
- }
- $('carouselVisual').setAttribute('aria-busy',String(!!carouselPending));
+ $('carouselPosition').textContent=(count?pollBanner.index+1:0)+' / '+count;
+ $('carouselPosition').hidden=count<2;
 }
-function paintCarousel(){
- clearTimeout(carouselTimer);
- const slide=carouselSlide(),visual=$('carouselVisual'),hint=$('carouselHint');
- const current=$('pollCarouselImage'),src=slide?.imageUrl?API+slide.imageUrl:null;
- if(carouselPending){
-  if(carouselPending.src===src&&carouselPending.id===slide?.id){carouselControls();return}
-  carouselPending.cancel();
-  carouselPending=null;
+function makeSlide(slide,index){
+ const frame=node('div',undefined,'carousel-slide');
+ frame.dataset.id=slide.id;
+ const hint=node('p',slide.imageUrl?'正在加载图片…':'点击左下角“上传”添加图片','carousel-hint');
+ frame.append(hint);
+ if(slide.imageUrl){
+  const image=node('img',undefined,'carousel-picture');
+  image.alt='投票轮播图，第'+(index+1)+'张';image.hidden=true;image.decoding='async';
+  image.onload=()=>{
+   frame.dataset.state='ready';image.hidden=false;hint.hidden=true;
+   frame.setAttribute('aria-busy','false');
+  };
+  image.onerror=()=>{
+   frame.dataset.state='error';image.hidden=true;hint.hidden=false;
+   hint.textContent='图片加载失败，可切换其他图片或重新选择这张图';
+   frame.setAttribute('aria-busy','false');
+  };
+  frame.append(image);
  }
- if(current&&(!carousel.slides.some(s=>s.id===carouselShownId&&s.imageUrl&&API+s.imageUrl===current.src))){
-  current.remove();
- }
- if(!src){
-  visual.querySelectorAll('img').forEach(img=>img.remove());
-  carouselShownId=slide?.id||null;
-  hint.textContent=slide?'点击左下角“上传”添加图片':'暂无轮播图';
-  hint.hidden=false;carouselControls();return;
- }
- if(current?.isConnected&&carouselShownId===slide.id&&current.src===src){carouselControls();carouselSchedule();return}
-
- const incoming=new Image(),request={id:slide.id,src,cancel};
- carouselPending=request;
- const timer=setTimeout(()=>finish(false),20000);
- function cancel(){
-  clearTimeout(timer);
-  incoming.onload=null;incoming.onerror=null;incoming.removeAttribute('src');
- }
- function finish(ready){
-  if(carouselPending!==request)return;
-  clearTimeout(timer);
-  incoming.onload=null;incoming.onerror=null;
-  carouselPending=null;
-  visual.querySelectorAll('.carousel-outgoing').forEach(img=>img.remove());
-  const previous=$('pollCarouselImage');
-  carouselShownId=slide.id;
-  if(ready){
-   incoming.id='pollCarouselImage';incoming.className='carousel-picture';
-   incoming.alt='投票轮播图，第'+(carousel.slides.findIndex(s=>s.id===slide.id)+1)+'张';
-   if(previous){
-    previous.removeAttribute('id');
-    previous.alt='';previous.setAttribute('aria-hidden','true');previous.classList.add('carousel-outgoing');
-   }
-   visual.append(incoming);hint.hidden=true;
-   if(previous){
-    if(!carouselReduced.matches&&typeof incoming.animate==='function'){
-     const fade=incoming.animate([{opacity:0},{opacity:1}],{duration:280,easing:'ease-out'});
-     fade.finished.then(()=>previous.remove(),()=>previous.remove());
-    }else previous.remove();
-   }
-  }else{
-   previous?.remove();incoming.removeAttribute('src');
-   hint.textContent='图片加载失败，请重新选择这张图或刷新重试';hint.hidden=false;
-  }
-  carouselControls();carouselSchedule();
- }
- if(!current?.isConnected){carouselShownId=null;hint.textContent='正在加载图片…';hint.hidden=false}
- carouselControls();
- incoming.onload=async()=>{
-  try{if(incoming.decode)await incoming.decode();finish(true)}catch(_){finish(false)}
- };
- incoming.onerror=()=>finish(false);
- incoming.src=src;
+ return frame;
+}
+function loadSlideImage(index,retry,selected){
+ const slide=carousel.slides[index],frame=$('carouselTrack').children[index];
+ if(!slide?.imageUrl||!frame)return;
+ const image=frame.querySelector('img'),state=frame.dataset.state;
+ if(selected)image.fetchPriority='high';
+ if(state==='ready'||state==='loading'||(state==='error'&&!retry))return;
+ frame.dataset.state='loading';frame.setAttribute('aria-busy','true');
+ if(!selected)image.fetchPriority='low';
+ frame.firstElementChild.textContent='正在加载图片…';
+ image.src=API+slide.imageUrl;
 }
 function carouselApply(j){
- const oldIndex=carousel.slides.findIndex(s=>s.id===carouselCurrent);carousel=j.carousel;
- carouselCurrent=j.selectedId||carousel.slides.find(s=>s.id===carouselCurrent)?.id||carousel.slides[Math.max(0,Math.min(oldIndex,carousel.slides.length-1))]?.id||null;
+ const oldIndex=pollBanner.index,selectedId=j.selectedId||carouselSlide()?.id;
+ carousel=j.carousel;
+ const selected=carousel.slides.findIndex(s=>s.id===selectedId);
+ $('carouselTrack').replaceChildren(...carousel.slides.map(makeSlide));
+ $('carouselHint').hidden=carousel.slides.length>0;
+ pollBanner.select(selected>=0?selected:Math.max(0,Math.min(oldIndex,carousel.slides.length-1)),false);
 }
 async function loadCarousel(){
- try{carouselApply(await api('/api/polls/carousel'));paintCarousel()}catch(e){if(account?.kind==='admin')message('轮播图加载失败：'+e.message,true)}
+ try{carouselApply(await api('/api/polls/carousel'))}catch(e){if(account?.kind==='admin')message('轮播图加载失败：'+e.message,true)}
 }
 async function carouselMutate(action,success){
- if(busy)return;busy=true;clearTimeout(carouselTimer);
+ if(busy)return;busy=true;pollBanner.stop();
  const controls=[...document.querySelectorAll('button,input,textarea,select')],old=controls.map(n=>n.disabled);controls.forEach(n=>n.disabled=true);
  try{const result=await action();carouselApply(result);message(result.cleanupPending?'操作已保存，但 R2 图片清理暂未完成，系统会自动重试':success,!!result.cleanupPending)}catch(e){message(e.message,true);try{carouselApply(await api('/api/polls/carousel'))}catch(_){} }
- finally{controls.forEach((n,i)=>{if(n.isConnected)n.disabled=old[i]});busy=false;paintCarousel()}
+ finally{controls.forEach((n,i)=>{if(n.isConnected)n.disabled=old[i]});busy=false;carouselControls();pollBanner.start()}
 }
-function carouselMove(step){if(busy||carousel.slides.length<2)return;const i=carousel.slides.findIndex(s=>s.id===carouselCurrent);carouselCurrent=carousel.slides[(i+step+carousel.slides.length)%carousel.slides.length].id;paintCarousel()}
+function carouselMove(step){pollBanner.select(pollBanner.index+step)}
 $('carouselNew').onclick=()=>carouselMutate(()=>api('/api/polls/carousel',{method:'POST',body:'{}'}),'已新增图片位置，请点击上传');
 $('carouselDelete').onclick=()=>{const slide=carouselSlide();if(!slide?.canEdit)return;carouselMutate(()=>api('/api/polls/carousel',{method:'DELETE',body:JSON.stringify({id:slide.id,revision:slide.revision})}),'轮播图及 R2 图片已删除')};
 $('carouselUpload').onclick=()=>{if(!busy){carouselUploadTarget=carouselSlide();$('carouselFile').value='';$('carouselFile').click()}};
@@ -542,17 +557,8 @@ $('carouselFile').onchange=()=>{
 };
 $('carouselPrevious').onclick=()=>carouselMove(-1);$('carouselNext').onclick=()=>carouselMove(1);
 $('pollCarousel').onkeydown=e=>{if(e.key==='ArrowLeft'){e.preventDefault();carouselMove(-1)}if(e.key==='ArrowRight'){e.preventDefault();carouselMove(1)}};
-$('pollCarousel').addEventListener('pointerenter',()=>{carouselHovered=true;clearTimeout(carouselTimer)});
-$('pollCarousel').addEventListener('pointerleave',()=>{carouselHovered=false;carouselSchedule()});
-$('pollCarousel').addEventListener('focusin',()=>{carouselFocused=true;clearTimeout(carouselTimer)});
-$('pollCarousel').addEventListener('focusout',e=>{if(!$('pollCarousel').contains(e.relatedTarget)){carouselFocused=false;carouselSchedule()}});
-document.addEventListener('visibilitychange',carouselSchedule);carouselReduced.addEventListener('change',carouselSchedule);
-window.addEventListener('pagehide',()=>clearTimeout(carouselTimer));
-window.addEventListener('pageshow',carouselSchedule);
-
 attachRules($('createForm'));$('reloadList').onclick=async()=>{if(busy)return;const recover=!account&&!!token();if(recover)await refreshPollAccount();await loadList();if(recover&&account&&active)await openPoll(active.id)};$('newPoll').onclick=()=>{$('createForm').hidden=false;$('pollTitle').focus()};$('cancelCreate').onclick=()=>{$('createForm').hidden=true;$('newPoll').focus()};
 $('createForm').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;++selection;$('createSubmit').disabled=true;try{const j=await api('/api/polls',{method:'POST',body:JSON.stringify({title:$('pollTitle').value,description:$('pollDescription').value,participantLimit:Number($('pollLimit').value),rules:readRules($('createForm'))})});active=j.poll;await loadList();busy=false;render();$('createForm').hidden=true;$('createForm').reset();attachRules($('createForm'));const u=new URL(location.href);u.searchParams.set('id',active.id);if(!inMainSite)history.replaceState(null,'',u);message('投票已发起，现已开放投稿。')}catch(e){message(e.message,true)}finally{busy=false;$('createSubmit').disabled=false}};
-$('closeImage').onclick=closeLarge;$('imageDialog').addEventListener('cancel',e=>{e.preventDefault();closeLarge()});$('previousImage').onclick=()=>{if(viewing&&viewing.index>0){viewing.index--;paintLarge()}};$('nextImage').onclick=()=>{if(viewing&&viewing.index<viewing.entry.imageUrls.length-1){viewing.index++;paintLarge()}};$('imageDialog').onkeydown=e=>{if(e.key==='ArrowLeft')$('previousImage').click();if(e.key==='ArrowRight')$('nextImage').click()};
 // Match the main site's icons and TX_DARK_MODE preference.
 
 const mainThemeIcons={light:"<svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z\"/></svg>",dark:"<svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><line x1=\"12\" y1=\"2\" x2=\"12\" y2=\"5\"/><line x1=\"12\" y1=\"19\" x2=\"12\" y2=\"22\"/><line x1=\"2\" y1=\"12\" x2=\"5\" y2=\"12\"/><line x1=\"19\" y1=\"12\" x2=\"22\" y2=\"12\"/><line x1=\"4.22\" y1=\"4.22\" x2=\"6.34\" y2=\"6.34\"/><line x1=\"17.66\" y1=\"17.66\" x2=\"19.78\" y2=\"19.78\"/><line x1=\"4.22\" y1=\"19.78\" x2=\"6.34\" y2=\"17.66\"/><line x1=\"17.66\" y1=\"6.34\" x2=\"19.78\" y2=\"4.22\"/></svg>"};

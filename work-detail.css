@@ -115,37 +115,6 @@ html:root body #cardDetailPage #cardDetailBody .detail-gallery-wrap{
   box-shadow:none!important;
 }
 html:root body #cardDetailPage .detail-gallery-wrap .img-wrap{padding:0!important}
-#cardDetailPage .detail-gallery-count:empty{display:none}
-#cardDetailPage .detail-thumb-nav{
-  display:flex;align-items:center;gap:5px;padding:7px;min-width:0;
-  border-top:1px solid var(--story-line);background:var(--story-paper);
-}
-#cardDetailPage .detail-thumbnails{
-  position:relative;display:flex;align-items:center;flex:1;min-width:0;gap:5px;
-  overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;
-}
-#cardDetailPage .detail-thumbnails::-webkit-scrollbar{display:none}
-#cardDetailPage .detail-thumb{
-  flex:0 0 60px;width:60px;height:43px;box-sizing:border-box;padding:2px;cursor:pointer;
-  border:2px solid transparent;border-radius:5px;background:var(--soft);overflow:hidden;
-  opacity:.78;
-}
-#cardDetailPage .detail-thumb:hover,#cardDetailPage .detail-thumb:focus-visible{opacity:1}
-#cardDetailPage .detail-thumb[aria-pressed=true]{opacity:1;border-color:var(--primary);background:var(--story-paper)}
-#cardDetailPage .detail-thumbnails .detail-thumb:focus-visible{outline-offset:-3px}
-html:root body #cardDetailPage .detail-gallery-wrap .detail-thumb img{object-fit:contain!important;border-radius:2px!important}
-#cardDetailPage .detail-thumb-nav :is(.detail-thumb-prev,.detail-thumb-next){
-  display:grid;place-items:center;box-sizing:border-box;flex:none;width:28px;height:43px;
-  margin:0;padding:0;border:0;border-radius:5px;background:transparent;color:var(--primary-dark);cursor:pointer;
-}
-#cardDetailPage .detail-thumb-nav button[hidden]{display:none}
-#cardDetailPage .detail-thumb-nav :is(.detail-thumb-prev,.detail-thumb-next)::before{
-  content:"";width:8px;height:8px;border:solid currentColor;border-width:2px 2px 0 0;
-  transform:rotate(45deg);
-}
-#cardDetailPage .detail-thumb-nav .detail-thumb-prev::before{transform:rotate(-135deg)}
-#cardDetailPage .detail-thumb-nav button:disabled{opacity:.28;cursor:default}
-#cardDetailPage .detail-thumb-nav :is(.detail-thumb-prev,.detail-thumb-next):enabled:hover{background:var(--soft)}
 #cardDetailPage .detail-content{
   width:100%;max-width:var(--story-width);margin:clamp(16px,2vw,26px) auto 0;
 }
@@ -195,7 +164,6 @@ html:root body #cardDetailPage .detail-tab-panel>:is(.detail-synopsis,.comment-s
   #cardDetailPage .detail-gallery-panel{padding-block:4px}
   #cardDetailPage .detail-summary{min-block-size:0;padding-block-start:14px}
   html:root body #cardDetailPage .quiet-detail-meta .detail-title-gradient{font-size:1.125rem!important}
-  #cardDetailPage .detail-thumb{flex-basis:54px;width:54px;height:41px}
   #cardDetailPage .detail-tab-panel{padding:18px}
   html:root body #cardDetailPage .detail-tablist{width:100%}
   html:root body #cardDetailPage .detail-tablist [role=tab]{flex:1 1 0;min-width:0;gap:4px;padding:7px 3px;min-height:44px}
@@ -210,21 +178,6 @@ html:root body #cardDetailPage .detail-tab-panel>:is(.detail-synopsis,.comment-s
 /* Keep each carousel slot, thumbnail and zoomed image independent on a failed request. */
 .slider-track>.resource-slide-frame{position:relative;flex:0 0 100%;width:100%;height:100%;min-width:0;overflow:hidden}
 .slider-track>.resource-slide-frame>img{display:block;width:100%;height:100%}
-html:root body button.resource-image-retry{
- position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:6;
- box-sizing:border-box;margin:0;padding:8px 12px;min-height:36px;max-width:95%;width:max-content;
- border:1px solid var(--border);border-radius:8px;background:var(--surface,#fff);color:var(--text,#333);
- font:600 13px/1.4 var(--font-crayon,sans-serif);cursor:pointer;pointer-events:auto;
-}
-html:root body button.resource-image-retry:disabled{cursor:wait}
-#cardDetailPage .detail-thumb[data-image-failed]{position:relative;opacity:1}
-#cardDetailPage .detail-thumb[data-image-failed] img{visibility:hidden}
-#cardDetailPage .detail-thumb[data-image-failed]::after{
- content:"重新加载";position:absolute;inset:0;display:grid;place-items:center;
- color:var(--text);font:600 11px/1.2 var(--font-crayon,sans-serif);
-}
-#cardDetailPage .detail-thumb[data-image-retrying]::after{content:"加载中"}
-
 #cardDetailPage #detail-panel-intro>.resource-publisher{
  display:flex;align-items:center;gap:12px;box-sizing:border-box;
  margin:0 0 clamp(16px,2vw,24px);padding-bottom:16px;border-bottom:1px solid var(--story-line);color:var(--text);
