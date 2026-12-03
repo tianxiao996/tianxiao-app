@@ -1,0 +1,95 @@
+name: Sync public catalog fallback
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+    inputs:
+      verify_build:
+        description: Rebuild GitHub Pages and verify the published catalog even when the source is unchanged
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: public-catalog-snapshot-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate from the anonymous public catalog
+        env:
+          VERIFY_BUILD: ${{ inputs.verify_build || false }}
+        run: |
+          if [ "$VERIFY_BUILD" = true ]; then
+            node tools/catalog-snapshot.mjs --refresh
+          else
+            node tools/catalog-snapshot.mjs
+          fi
+      - name: Commit changed public snapshot
+        id: commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -A -- catalog-fallback
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Refresh public catalog fallback'
+            git push origin HEAD:refs/heads/main
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish the legacy Pages source and verify the main domain
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANGED: ${{ steps.commit.outputs.changed }}
+          VERIFY_BUILD: ${{ inputs.verify_build || false }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=$(jq -er '.snapshot' catalog-fallback/manifest.json)
+          url="https://tian-xiao.com/catalog-fallback/manifest.json"
+          read_live() {
+            local code
+            code=$(curl --silent --show-error --location --max-time 15 --retry 1 --output "$RUNNER_TEMP/catalog-live.json" --write-out '%{http_code}' "$url?verify=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$RANDOM")
+            if [ "$code" = 404 ]; then echo missing; return; fi
+            [ "$code" = 200 ] || { echo "Main domain returned HTTP $code" >&2; return 1; }
+            jq -er '.snapshot' "$RUNNER_TEMP/catalog-live.json"
+          }
+          if [ "$CHANGED" != true ] && [ "$VERIFY_BUILD" != true ]; then
+            current=$(read_live)
+            [ "$current" != "$expected" ] || { echo 'Main domain already serves this snapshot.'; exit 0; }
+          fi
+          # GITHUB_TOKEN pushes do not trigger branch-sourced Pages. Its Pages-write
+          # permission explicitly requests a build from the current default branch.
+          build_url=$(gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq '.url')
+          test -n "$build_url"
+          for attempt in $(seq 1 40); do
+            status=$(gh api "$build_url" --jq '.status')
+            case "$status" in
+              built) break ;;
+              errored) echo "GitHub Pages build failed." >&2; exit 1 ;;
+            esac
+            sleep 10
+          done
+          [ "$status" = built ] || { echo "Pages build did not complete." >&2; exit 1; }
+          for attempt in $(seq 1 18); do
+            if [ "$(read_live || true)" = "$expected" ]; then echo "Main domain serves $expected"; exit 0; fi
+            sleep 10
+          done
+          echo 'Main domain did not serve the expected snapshot before timeout.' >&2
+          exit 1

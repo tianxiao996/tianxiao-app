@@ -36,16 +36,6 @@ root.enterAdmin=async function(...args){
  document.getElementById('openMyResources')?.remove();if(buttons){const mine=node('button','','我的发布');mine.id='openMyResources';mine.type='button';mine.onclick=()=>root.openResourceEditor(null,{mine:true});buttons.append(mine)}
  document.getElementById('openRemarkSettings')?.remove();if(buttons&&root.adminProfile?.role==='owner'){const settings=node('button','','快捷备注设置');settings.id='openRemarkSettings';settings.type='button';settings.onclick=()=>root.openResourceEditor(null,{settings:'remarks'});buttons.append(settings)}root.renderResourceEditEntries();return result;
 };
-function displayCard(id,revision,m){
- const card=node('div','card'+(m.isPinned?' is-pinned':'')+(m.isFav?' is-fav':''));card.dataset.cardId=id;card.dataset.resourceRevision=String(revision);
- if('size' in m)card.dataset.resourceSize=JSON.stringify(m.size);
- for(const [field,attr]of [['gameVersion','resourceVersion'],['originalTitle','resourceOriginalTitle'],['rjCode','resourceRj'],['company','resourceCompany'],['translationTeam','resourceTranslation'],['officialUrl','resourceOfficialUrl']])if(field in m)card.dataset[attr]=m[field];
- const slider=node('div','slider-box'),previous=node('button','slide-btn prev','‹'),next=node('button','slide-btn next','›');previous.onclick=()=>changeSlide(previous,-1);next.onclick=()=>changeSlide(next,1);previous.type=next.type='button';slider.append(previous);
- const images=m.images?.length?m.images:['images/image_404.jpg'];for(const [i,url]of images.entries()){const img=node('img',i===0?'active':'');img.src=url;img.loading='lazy';img.draggable=false;slider.append(img)}slider.append(next,node('div','img-index','1 / '+images.length));
- const favorite=node('div','fav-btn');favorite.innerHTML=heartSvg(favorites.has(id));favorite.onclick=()=>toggleFavorite(favorite);slider.append(favorite);
- const info=node('div','info-box'),description=node('div','desc-wrap'),text=node('div','desc-text');String(m.desc||'').split('\n').forEach((line,i)=>{if(i)text.append(document.createElement('br'));text.append(document.createTextNode(line))});const expand=node('div','desc-expand-btn','展开简介');expand.onclick=()=>toggleDescExpand(expand);description.append(text,expand);
- const links=node('div','link-wrap'),placeholder=node('div','link-text');placeholder.dataset.kvPlaceholder='1';links.append(placeholder);info.append(node('div','g-name',m.title),node('div','g-tags',m.tags),description,links);card.append(slider,info);return card;
-}
 function settingsOf(page){return {banner:page.banner||[],notice:page.notice||'',categories:page.categories||[],galleryContent:page.galleryContent||'',commentUrl:page.commentUrl||''}}
 async function syncRevision(data){
  const current=root.resourceSiteRevision;
@@ -54,18 +44,16 @@ async function syncRevision(data){
  // Only uncommon concurrent changes require a full read. Keep all local site
  // settings untouched; advance their base only if the server settings agree
  // with the snapshot originally loaded by this main page.
- try{const token=sessionStorage.getItem('ADMIN_TOKEN'),response=await fetch(WORKER_BASE+'/api/data?t='+Date.now(),{cache:'no-store',headers:{Authorization:'Bearer '+token}});if(!response.ok)throw Error('读取失败');const latest=await response.json();const page=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(latest.content),c=>c.charCodeAt(0))));
+ try{const response=await fetch(WORKER_BASE+'/api/data?format=page&page=1',{cache:'no-store',credentials:'omit'});if(!response.ok)throw Error('读取失败');const latest=await response.json();if(latest.format!=='page-v1'||!latest.page||!Number.isSafeInteger(latest.siteRevision))throw Error('目录版本无效');const page=latest.page;
   if(root.resourceLoadedSettings&&JSON.stringify(settingsOf(page))===JSON.stringify(root.resourceLoadedSettings))root.resourceSiteRevision=latest.siteRevision;
   else root.showToast?.('其他页面修改了站点设置。本页未保存内容已保留，保存设置前请先核对云端版本。',7000);
  }catch(error){root.showToast?.('资源已保存；主页版本同步未完成，本页未保存的设置仍保留。',6500)}
 }
 async function applySaved(data){
  if(root.adminProfile?.role==='contributor')root.adminEditableResourceIds?.add(data.resourceId);
- const box=document.getElementById('box'),old=box.querySelector('[data-card-id="'+CSS.escape(data.resourceId)+'"]'),scroll=document.getElementById('mainScroll'),top=scroll?.scrollTop||0;
- if(data.published){if(!data.metadata||data.metadata.id!==data.resourceId||!Array.isArray(data.metadata.images))return;const card=displayCard(data.resourceId,data.revision,data.metadata);card.dataset.detailPending='1';card.dataset.hasExternal=data.hasExternal?'1':'0';card.dataset.hasCloud=data.hasCloud===false?'0':'1';if(old)old.replaceWith(card);else box.prepend(card);initSliderTrack(card.querySelector('.slider-box'))}
- else old?.remove();
- initCardFavorites();refreshUI();root.ResourceSize?.render();root.ResourceWork?.render();initImagePreview();root.applyViewCounts?.();root.updateNavCounts?.();autoSave();if(scroll)scroll.scrollTop=top;
  await syncRevision(data);
+ const result=await root.ResourceCatalog.reloadAfterEdit();
+ if(!result||result.catalogSource||result.siteRevision<data.siteRevision)root.showToast?.('资源已保存，首页尚未读到本次变更，可重试连接。',6500);
 }
 root.addEventListener('message',event=>{
  if(!host||event.origin!==location.origin||event.source!==host.frame.contentWindow||event.data?.channel!==host.channel)return;
