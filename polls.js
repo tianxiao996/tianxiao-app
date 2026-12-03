@@ -16,7 +16,14 @@ if(inMainSite){
   if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('dialog[open]'))return;
   event.preventDefault();send('tx-poll:close');
  });
- window.pollPanelCanClose=()=>{
+ window.pollPanelHistoryDepth=()=>history.state?.pollCandidate?1:0;
+ window.pollPanelCanClose=(wholePanel=false)=>{
+  if(!wholePanel&&$('candidateDetail').open){
+   if(voteSession){if(!voteSession.sending)cancelVote();return false}
+   if(busy){message('正在提交，请稍候。');return false}
+   if($('imageDialog').open)closeLarge();else returnToCandidates();
+   return false;
+  }
   if(!busy||voteSession&&!voteSession.sending)return true;
   message('正在提交，请稍候再关闭投票页。');return false;
  };
@@ -27,7 +34,11 @@ if(inMainSite){
 const API='https://api.tian-xiao.com',$=id=>document.getElementById(id),PHASE={submission:'征集投稿',voting:'开放投票',closed:'已结束'};
 let account=null,active=null,busy=false,selection=0,previewURLs=[],deadlineTimer=null,viewing=null,returnFocus=null;
 const token=()=>sessionStorage.getItem('ADMIN_TOKEN')||(()=>{try{return JSON.parse(localStorage.getItem('tx_user')||'{}').sessionToken||''}catch(_){return ''}})();
-function message(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error)}
+function message(text,error=false){
+ for(const el of [$('status'),candidateDialog.querySelector('.candidate-status')]){
+  if(el){el.textContent=text;el.classList.toggle('error',error)}
+ }
+}
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
 async function api(path,options={}){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000),auth=token();
@@ -57,11 +68,43 @@ async function loadList(){
  $('reloadList').disabled=true;try{const j=await api('/api/polls');$('pollList').replaceChildren();$('pollCount').textContent=j.polls.length;document.querySelector('.workspace').classList.toggle('empty-mode',!j.polls.length);for(const p of j.polls){const b=node('button');b.type='button';b.dataset.pollId=p.id;b.dataset.phase=p.status;b.setAttribute('aria-current',String(active?.id===p.id));b.append(node('strong',p.title),node('small',PHASE[p.status]+' · '+(p.choiceMode==='multiple'?'多选':'单选')+' · '+p.entries+'/'+p.participantLimit+' 人投稿'+(p.votes===null?' · 结果未公开':' · '+p.votes+' 票')));b.onclick=()=>openPoll(p.id);$('pollList').append(b)}if(!active)renderEmpty(j.polls.length?'choose':'none');return j.polls}catch(e){message(e.message,true);if(!active)renderEmpty('error');return []}finally{$('reloadList').disabled=false}
 }
 function clearPreviews(){for(const url of previewURLs)URL.revokeObjectURL(url);previewURLs=[]}
-async function openPoll(id){if(busy)return;const turn=++selection;message('正在读取投票…');try{const j=await api('/api/polls/detail?id='+encodeURIComponent(id));if(turn!==selection)return;active=j.poll;render();const u=new URL(location.href);u.searchParams.set('id',id);if(!inMainSite)history.replaceState(null,'',u);message('')}catch(e){if(turn===selection)message(e.message,true)}}
+let pendingPollRequest=null;
+async function openPoll(id){
+ if(busy)return;
+ const turn=++selection;pendingPollRequest=turn;message('正在读取投票…');
+ try{
+  const j=await api('/api/polls/detail?id='+encodeURIComponent(id));if(turn!==selection)return;
+  active=j.poll;
+  const state={...history.state,pollListId:id};
+  if(state.pollCandidate?.pollId!==id)delete state.pollCandidate;
+  const url=new URL(location.href);if(!inMainSite)url.searchParams.set('id',id);
+  history.replaceState(state,'',url);
+  render();message('');
+ }catch(e){if(turn===selection)message(e.message,true)}
+ finally{if(pendingPollRequest===turn)pendingPollRequest=null}
+}
 function ruleSummary(p){const r=p.rules;return (r.choiceMode==='single'?'单选，每个账号选择一款':'多选，每个账号选择'+r.minChoices+'–'+r.maxChoices+'款')+' · '+(r.allowChange?'允许改投与撤回':'提交后不可更改')}
 function startDeadline(p){
- clearInterval(deadlineTimer);const el=document.querySelector('#detail .deadline');if(!el)return;if(!p.rules.endsAt){el.textContent='';return}const end=new Date(p.rules.endsAt).toLocaleString(),start=performance.now(),serverTime=p.serverNow||Date.now();
- const tick=()=>{const left=p.rules.endsAt-(serverTime+performance.now()-start);if(p.status==='closed'){el.textContent='活动已结束 · 原截止时间 '+end;clearInterval(deadlineTimer);return}if(left<=0){el.textContent=p.status==='voting'?'截止时间已到，正在读取最终结果…':'投票截止时间已到，请管理员调整时间';if(p.status==='voting'&&!busy){clearInterval(deadlineTimer);openPoll(p.id)}return}const sec=Math.ceil(left/1000),days=Math.floor(sec/86400),hours=Math.floor(sec/3600)%24,min=Math.floor(sec/60)%60;el.textContent='投票截止 '+end+' · 剩余 '+(days?days+'天 ':'')+String(hours).padStart(2,'0')+':'+String(min).padStart(2,'0')+':'+String(sec%60).padStart(2,'0')};tick();if(p.status!=='closed')deadlineTimer=setInterval(tick,1000);
+ clearInterval(deadlineTimer);
+ const el=document.querySelector('#detail .deadline');
+ if(!el||!p.rules.endsAt)return;
+ const end=new Date(p.rules.endsAt).toLocaleString(),start=performance.now(),serverTime=p.serverNow??Date.now();
+ function tick(){
+  const left=p.rules.endsAt-(serverTime+performance.now()-start);
+  if(p.status==='closed'){el.textContent='活动已结束 · 原截止时间 '+end;clearInterval(deadlineTimer);return}
+  if(left<=0){
+   el.textContent=p.status==='voting'?'截止时间已到，正在读取最终结果…':'投票截止时间已到，请管理员调整时间';
+   if(p.status!=='voting')return;
+   ballotView?.update();
+   if(voteSession&&!voteSession.sending){expireVote(voteSession);return}
+   if(!busy&&pendingPollRequest===null){clearInterval(deadlineTimer);openPoll(p.id)}
+   return;
+  }
+  const sec=Math.ceil(left/1000),days=Math.floor(sec/86400),hours=Math.floor(sec/3600)%24,min=Math.floor(sec/60)%60;
+  el.textContent='投票截止 '+end+' · 剩余 '+(days?days+'天 ':'')+String(hours).padStart(2,'0')+':'+String(min).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
+ }
+ if(p.status!=='closed')deadlineTimer=setInterval(tick,1000);
+ tick();
 }
 function showLarge(entry,index){returnFocus=document.activeElement;viewing={entry,index};if(!$('imageDialog').open)$('imageDialog').showModal();paintLarge();$('closeImage').focus()}
 function paintLarge(){if(!viewing)return;const {entry,index}=viewing;$('largeImage').src=API+entry.imageUrls[index];$('largeImage').alt=entry.title+'，第'+(index+1)+'张';$('imageCaption').textContent=entry.title+' · '+(index+1)+'/'+entry.imageUrls.length;$('previousImage').disabled=index===0;$('nextImage').disabled=index===entry.imageUrls.length-1}
@@ -69,6 +112,180 @@ function closeLarge(){if($('imageDialog').open)$('imageDialog').close();viewing=
 function gallery(entry){
  const wrap=node('div',undefined,'entry-gallery'),main=node('button',undefined,'gallery-main'),img=node('img');let current=0;main.type='button';main.setAttribute('aria-label','放大查看「'+entry.title+'」');img.src=API+entry.imageUrls[0];img.alt=entry.title;img.loading='lazy';img.onerror=()=>{img.alt='图片加载失败，请刷新重试'};main.append(img);main.onclick=()=>showLarge(entry,current);wrap.append(main);
  if(entry.imageUrls.length>1){const strip=node('div',undefined,'gallery-thumbs');entry.imageUrls.forEach((url,index)=>{const b=node('button');b.type='button';b.setAttribute('aria-label','查看第'+(index+1)+'张图片');b.setAttribute('aria-pressed',String(index===0));const thumb=node('img');thumb.src=API+url;thumb.alt='第'+(index+1)+'张';thumb.loading='lazy';b.append(thumb);b.onclick=()=>{current=index;img.src=API+url;for(const other of strip.children)other.setAttribute('aria-pressed',String(other===b))};strip.append(b)});wrap.append(strip)}return wrap;
+}
+const candidateDialog=$('candidateDetail');
+let ballotView=null,candidateId=null,candidateBackPending=false;
+
+function showCandidate(id){
+ if(busy||!ballotView)return;
+ history.pushState({...history.state,pollCandidate:{pollId:active.id,id}},'');
+ syncCandidate();
+}
+function returnToCandidates(){
+ if(busy||candidateBackPending)return;
+ if(history.state?.pollCandidate){
+  candidateBackPending=true;
+  history.back();
+ }else closeCandidate();
+}
+function closeCandidate(){
+ if($('imageDialog').open)closeLarge();
+ if(!candidateDialog.open)return;
+ const previous=candidateId;
+ candidateDialog.close();
+ candidateDialog.replaceChildren();
+ candidateId=null;
+ ballotView?.buttons.get(previous)?.focus({preventScroll:true});
+}
+function syncCandidate(){
+ candidateBackPending=false;
+ const target=history.state?.pollCandidate;
+ const entry=target?.pollId===active?.id&&active?.entries.find(e=>e.id===target?.id);
+ if(!entry||!ballotView){
+  if(candidateDialog.open&&voteSession&&!voteSession.sending)cancelVote();
+  closeCandidate();
+  return;
+ }
+ candidateId=entry.id;
+ ballotView.detail(entry);
+ if(!candidateDialog.open)candidateDialog.showModal();
+}
+candidateDialog.addEventListener('cancel',event=>{event.preventDefault();returnToCandidates()});
+window.addEventListener('popstate',()=>{
+ if(candidateDialog.open&&($('imageDialog').open||busy)){
+  // Keep the candidate's history entry while Back dismisses its top layer.
+  history.pushState({...history.state,pollListId:active.id,pollCandidate:{pollId:active.id,id:candidateId}},'');
+  if($('imageDialog').open)closeLarge();
+  else if(voteSession&&!voteSession.sending)cancelVote();
+  else message('正在提交，请稍候。');
+  return;
+ }
+ const pollId=history.state?.pollCandidate?.pollId||history.state?.pollListId||new URL(location.href).searchParams.get('id');
+ if(pollId&&pollId!==active?.id){closeCandidate();openPoll(pollId);return}
+ syncCandidate();
+});
+
+function entryMetadata(entry){
+ const group=document.createDocumentFragment();
+ if(entry.gameSize)group.append(node('span',entry.gameSize,'size-tag'));
+ group.append(node('span',entry.mine?'我的投稿':entry.submitterName+' 投稿'));
+ return group;
+}
+function renderBallot(p,find){
+ const entries=find('.entries'),form=find('.vote-form'),submit=find('.submit-ballot');
+ const withdraw=find('.withdraw-ballot'),count=find('.selection-count');
+ const selected=new Set(p.myVotes),single=p.rules.choiceMode==='single';
+ const cards=new Map(),buttons=new Map();
+ const now=p.serverNow??Date.now(),started=performance.now();
+ const expired=()=>p.rules.endsAt!=null&&now+performance.now()-started>=p.rules.endsAt;
+ const locked=()=>!account||p.status!=='voting'||expired()||!p.rules.allowChange&&p.myVotes.length>0;
+ const identical=()=>selected.size===p.myVotes.length&&p.myVotes.every(id=>selected.has(id));
+ const canSubmit=()=>!locked()&&!identical()&&selected.size>=p.rules.minChoices&&selected.size<=p.rules.maxChoices;
+ const canWithdraw=()=>!locked()&&p.rules.allowChange&&p.myVotes.length>0;
+ const submitLabel=()=>identical()&&p.myVotes.length?'已提交投票':p.myVotes.length?'保存改投':'提交投票';
+ const countText=()=>{
+  if(p.status==='closed'||p.status==='voting'&&expired())return '投票已结束';
+  if(p.status!=='voting')return '征集投稿中，尚未开放投票。';
+  if(!account)return '登录后可投票。';
+  if(!p.rules.allowChange&&p.myVotes.length)return '本活动不允许改投，你的选票已记录。';
+  return '已选 '+selected.size+' 款 · '+(single?'请选择一款':'须选 '+p.rules.minChoices+'–'+p.rules.maxChoices+' 款');
+ };
+ function choose(id,checked){
+  if(busy||locked())return false;
+  if(checked){
+   if(single)selected.clear();
+   if(!selected.has(id)&&selected.size>=p.rules.maxChoices){
+    message('本活动最多选择'+p.rules.maxChoices+'款游戏',true);update();return false;
+   }
+   selected.add(id);
+  }else selected.delete(id);
+  message('');update();return true;
+ }
+ function submitVotes(){
+  if(!busy&&canSubmit())mutate(()=>askForVote(p.id,[...selected],p.revision),'投票已记录');
+ }
+ function withdrawVotes(){
+  if(!busy&&canWithdraw())mutate(()=>api('/api/polls/vote',{method:'POST',body:JSON.stringify({pollId:p.id,entryIds:[],revision:p.revision})}),'投票已撤回');
+ }
+ function update(){
+  for(const [id,card] of cards){
+   const checked=selected.has(id);
+   card.element.classList.toggle('selected',checked);
+   if(card.input){
+    card.input.disabled=locked();card.input.checked=checked;
+    card.label.textContent=checked?(p.myVotes.includes(id)?'已投这款':'已选择'):'选择这款';
+   }
+  }
+  count.textContent=countText();submit.disabled=!canSubmit();submit.textContent=submitLabel();withdraw.hidden=!canWithdraw();
+  if(!candidateId||!candidateDialog.querySelector('.candidate-count'))return;
+  const checked=selected.has(candidateId),detailChoice=candidateDialog.querySelector('.detail-choice');
+  let summary=countText();
+  if(!single&&selected.size&&p.status==='voting')summary+=' · '+p.entries.filter(e=>selected.has(e.id)).map(e=>e.title).join('、');
+  candidateDialog.querySelector('.candidate-count').textContent=summary;
+  if(detailChoice){
+   detailChoice.disabled=locked()||single&&p.myVotes.includes(candidateId)&&identical();
+   if(single){
+    detailChoice.textContent=p.myVotes.includes(candidateId)?(identical()?'已投这款':'保留原选票'):p.myVotes.length?'改投这款':'投给这款';
+   }else{
+    detailChoice.textContent=checked?'从选票移除':'加入选票';
+    detailChoice.setAttribute('aria-pressed',String(checked));
+   }
+  }
+  const detailSubmit=candidateDialog.querySelector('.detail-submit'),detailWithdraw=candidateDialog.querySelector('.detail-withdraw');
+  if(detailSubmit){detailSubmit.disabled=!canSubmit();detailSubmit.textContent=submitLabel()}
+  if(detailWithdraw)detailWithdraw.hidden=!canWithdraw();
+ }
+ function detail(entry){
+  const content=$('candidateDetailTemplate').content.cloneNode(true),part=s=>content.querySelector(s);
+  part('#candidateTitle').textContent=entry.title;
+  part('.return-candidates').onclick=returnToCandidates;
+  part('.candidate-phase').textContent=PHASE[p.status];
+  part('.entry-metadata').append(entryMetadata(entry));
+  if(entry.description?.trim()){
+   const desc=part('.candidate-description');desc.hidden=false;desc.querySelector('p').textContent=entry.description;
+  }
+  part('.candidate-gallery').append(gallery(entry));
+  if(p.resultsVisible)part('.candidate-result').textContent=entry.votes+' 票';
+  const actions=part('.actions');
+  if(account&&p.status==='voting'){
+   const choice=node('button',undefined,'detail-choice'+(single?' primary':''));
+   choice.type='button';
+   choice.onclick=()=>{if(choose(entry.id,single||!selected.has(entry.id))&&single)submitVotes()};
+   actions.append(choice);
+   if(!single){
+    const send=node('button',undefined,'detail-submit primary');send.type='button';send.onclick=submitVotes;actions.append(send);
+   }
+   const undo=node('button','撤回投票','detail-withdraw');undo.type='button';undo.onclick=withdrawVotes;actions.append(undo);
+  }
+  candidateDialog.replaceChildren(content);
+  candidateDialog.scrollTop=0;update();
+ }
+ if(!p.entries.length){
+  const empty=node('div',undefined,'candidates-empty');
+  empty.append(node('span','暂无候选游戏','empty-candidate-title'),node('p',p.status==='submission'?'投稿后会显示在这里。':'当前活动还没有候选游戏。'));entries.append(empty);
+ }
+ for(const entry of p.entries){
+  const card=$('candidateCardTemplate').content.firstElementChild.cloneNode(true);
+  const open=card.querySelector('.entry-open'),cover=card.querySelector('.entry-cover'),row=card.querySelector('.vote-row');
+  card.querySelector('.entry-title').textContent=entry.title;
+  card.querySelector('.entry-metadata').append(entryMetadata(entry));
+  cover.src=API+entry.imageUrls[0];open.setAttribute('aria-label','查看「'+entry.title+'」详情');
+  open.onclick=()=>showCandidate(entry.id);buttons.set(entry.id,open);
+  if(p.resultsVisible)row.append(node('strong',entry.votes+' 票'));
+  const controls={element:card};
+  if(p.status==='voting'){
+   const label=node('label',undefined,'vote-choice'),input=node('input'),text=node('span');
+   input.type=single?'radio':'checkbox';input.name='candidate';input.value=entry.id;
+   input.setAttribute('aria-label','选择「'+entry.title+'」');
+   input.onchange=()=>choose(entry.id,input.checked);
+   label.append(input,text);row.append(label);controls.input=input;controls.label=text;
+  }
+  cards.set(entry.id,controls);entries.append(card);
+ }
+ find('.ballot-actions').hidden=p.status!=='voting';
+ withdraw.onclick=withdrawVotes;form.onsubmit=event=>{event.preventDefault();submitVotes()};
+ update();
+ return {buttons,detail,update,expired};
 }
 function render(){
  clearPreviews();clearInterval(deadlineTimer);if($('imageDialog').open)closeLarge();const p=active,fragment=$('detailTemplate').content.cloneNode(true),find=s=>fragment.querySelector(s),myEntry=p.entries.find(e=>e.mine);
@@ -87,25 +304,17 @@ function render(){
  const form=find('.nominate');form.hidden=!account||p.status!=='submission'||!!myEntry||p.entries.length>=p.participantLimit;let files=[];
  const paintPreviews=()=>{clearPreviews();form.querySelector('.submission-previews').replaceChildren();for(const [index,file] of files.entries()){const figure=node('figure'),img=node('img');img.src=URL.createObjectURL(file);previewURLs.push(img.src);img.alt='待投稿图片'+(index+1);const remove=node('button','移除第'+(index+1)+'张');remove.type='button';remove.onclick=()=>{files.splice(index,1);paintPreviews()};figure.append(img,remove);form.querySelector('.submission-previews').append(figure)}form.querySelector('.image-count').textContent='已选'+files.length+'/4张，可分次添加'};
  form.elements.images.onchange=()=>{const incoming=Array.from(form.elements.images.files);form.elements.images.value='';const merged=[...files];for(const f of incoming){if(!merged.some(x=>x.name===f.name&&x.size===f.size&&x.lastModified===f.lastModified))merged.push(f)}if(merged.length>4){message('每款游戏最多上传4张图片，请先移除不需要的图片',true);return}files=merged;paintPreviews()};
- form.onsubmit=e=>{e.preventDefault();mutate(async()=>{const title=form.elements.title.value.trim();if(!title||files.length<1||files.length>4)throw Error('请填写游戏名称并选择1–4张图片');const gameSize=normalizedPollGameSize(form.elements.gameSize.value);if(!gameSize)throw Error('请填写游戏大小和单位，例如 1.5 GB 或 800 MB');const body=new FormData();body.append('pollId',p.id);body.append('title',title);body.append('gameSize',gameSize);for(const [i,file] of files.entries()){message('正在压缩第'+(i+1)+'/'+files.length+'张图片…');const image=await compress(file);body.append('images',image,'game-'+i+'.'+({'image/webp':'webp','image/png':'png','image/jpeg':'jpg'}[image.type]))}return api('/api/polls/entries',{method:'POST',body})},'游戏已提交，等待管理员开始投票')};
+ const descriptionInput=form.elements.description,descriptionLimit=form.querySelector('#entryDescriptionLimit');
+ descriptionInput.oninput=()=>{
+  const count=Array.from(descriptionInput.value.trim()).length;
+  descriptionLimit.textContent=count+' / 1000 字';
+  descriptionInput.setCustomValidity(count>1000?'游戏简介最多 1000 字':'');
+ };
+ form.onsubmit=e=>{e.preventDefault();mutate(async()=>{const title=form.elements.title.value.trim();if(!title||files.length<1||files.length>4)throw Error('请填写游戏名称并选择1–4张图片');const gameSize=normalizedPollGameSize(form.elements.gameSize.value);if(!gameSize)throw Error('请填写游戏大小和单位，例如 1.5 GB 或 800 MB');const description=descriptionInput.value.trim();if(Array.from(description).length>1000)throw Error('游戏简介最多 1000 字');const body=new FormData();body.append('pollId',p.id);body.append('title',title);body.append('gameSize',gameSize);if(description)body.append('description',description);for(const [i,file] of files.entries()){message('正在压缩第'+(i+1)+'/'+files.length+'张图片…');const image=await compress(file);body.append('images',image,'game-'+i+'.'+({'image/webp':'webp','image/png':'png','image/jpeg':'jpg'}[image.type]))}return api('/api/polls/entries',{method:'POST',body})},'游戏已提交，等待管理员开始投票')};
  find('.participation').textContent=myEntry?'你已投稿「'+myEntry.title+'」。':p.status==='submission'&&p.entries.length>=p.participantLimit?'投稿人数已满，等待管理员开始投票。':p.status==='voting'?(account?'选好后点击提交投票。':'登录后可投票。'):p.status==='submission'?'每人可提交一款候选游戏。':'';
  find('.result-notice').textContent=!p.resultsVisible?(p.rules.resultsVisibility==='after_vote'?'提交投票后可查看结果，活动结束后向所有人公开。':'结果在活动结束后公开。'):p.canManage&&p.status!=='closed'&&p.rules.resultsVisibility!=='always'?'管理员可查看实时结果，其他用户按公开规则查看。':'';
- const entries=find('.entries'),selected=new Set(p.myVotes),choices=[],locked=!account||p.status!=='voting'||!p.rules.allowChange&&p.myVotes.length>0;if(!p.entries.length){const empty=node('div',undefined,'candidates-empty');empty.append(node('span','暂无候选游戏','empty-candidate-title'),node('p',p.status==='submission'?'投稿后会显示在这里。':'当前活动还没有候选游戏。'));entries.append(empty)}
- const submit=find('.submit-ballot'),withdraw=find('.withdraw-ballot'),countLabel=find('.selection-count'),identical=()=>selected.size===p.myVotes.length&&p.myVotes.every(id=>selected.has(id));
- const updateSelection=()=>{for(const {card,input,text} of choices){input.checked=selected.has(input.value);text.textContent=input.checked?(p.myVotes.includes(input.value)?'已投这款':'已选择'):'选择这款';card.classList.toggle('selected',input.checked)}countLabel.textContent='已选 '+selected.size+' 款 · '+(p.rules.choiceMode==='single'?'请选择一款':'须选 '+p.rules.minChoices+'–'+p.rules.maxChoices+' 款');submit.disabled=!!locked||selected.size<p.rules.minChoices||selected.size>p.rules.maxChoices||identical();submit.textContent=identical()&&p.myVotes.length?'已提交投票':p.myVotes.length?'保存改投':'提交投票'};
- for(const e of p.entries){
-  const card=node('article',undefined,'entry'),body=node('div',undefined,'entry-body');
-  body.append(node('h3',e.title));
-  const metadata=node('div',undefined,'entry-meta');
-  metadata.append(node('span',e.gameSize||'大小未标注','size-tag'),node('span',e.mine?'我的投稿':e.submitterName+' 投稿'));
-  body.append(metadata);
-  const row=node('div',undefined,'vote-row');
-  if(p.resultsVisible){
-   row.append(node('strong',e.votes+' 票'));
-  }
-  if(p.status==='voting'){const label=node('label',undefined,'vote-choice'),input=node('input'),text=node('span',p.myVotes.includes(e.id)?'已投这款':'选择这款');input.type=p.rules.choiceMode==='single'?'radio':'checkbox';input.name='candidate';input.value=e.id;input.disabled=!!locked;input.setAttribute('aria-label','选择「'+e.title+'」');input.onchange=()=>{if(input.checked){if(p.rules.choiceMode==='single')selected.clear();if(selected.size>=p.rules.maxChoices){input.checked=false;message('本活动最多选择'+p.rules.maxChoices+'款游戏',true);return}selected.add(e.id)}else selected.delete(e.id);updateSelection()};label.append(input,text);row.append(label);choices.push({card,input,text})}body.append(row);card.append(gallery(e),body);entries.append(card)}
- find('.ballot-actions').hidden=p.status!=='voting';withdraw.hidden=!account||!p.rules.allowChange||p.myVotes.length===0;withdraw.onclick=()=>mutate(()=>api('/api/polls/vote',{method:'POST',body:JSON.stringify({pollId:p.id,entryIds:[],revision:p.revision})}),'投票已撤回');find('.vote-form').onsubmit=e=>{e.preventDefault();if(submit.disabled)return;mutate(()=>askForVote(p.id,[...selected],p.revision),'投票已记录')};updateSelection();if(!p.rules.allowChange&&p.myVotes.length>0)countLabel.textContent='本活动不允许改投，你的选票已记录。';
- $('detail').replaceChildren(fragment);for(const b of document.querySelectorAll('#pollList button')){const current=b.dataset.pollId===p.id;b.setAttribute('aria-current',String(current));if(current){b.dataset.phase=p.status;b.querySelector('small').textContent=PHASE[p.status]+' · '+(p.rules.choiceMode==='multiple'?'多选':'单选')+' · '+p.entries.length+'/'+p.participantLimit+' 人投稿'+(p.resultsVisible?' · '+p.totalSelections+' 票':' · 结果未公开')}}const activityList=$('pollList'),currentActivity=activityList.querySelector('[aria-current=true]');if(currentActivity&&activityList.scrollWidth>activityList.clientWidth){activityList.scrollLeft+=currentActivity.getBoundingClientRect().left-activityList.getBoundingClientRect().left}startDeadline(p);
+ ballotView=renderBallot(p,find);
+ $('detail').replaceChildren(fragment);for(const b of document.querySelectorAll('#pollList button')){const current=b.dataset.pollId===p.id;b.setAttribute('aria-current',String(current));if(current){b.dataset.phase=p.status;b.querySelector('small').textContent=PHASE[p.status]+' · '+(p.rules.choiceMode==='multiple'?'多选':'单选')+' · '+p.entries.length+'/'+p.participantLimit+' 人投稿'+(p.resultsVisible?' · '+p.totalSelections+' 票':' · 结果未公开')}}const activityList=$('pollList'),currentActivity=activityList.querySelector('[aria-current=true]');if(currentActivity&&activityList.scrollWidth>activityList.clientWidth){activityList.scrollLeft+=currentActivity.getBoundingClientRect().left-activityList.getBoundingClientRect().left}syncCandidate();startDeadline(p);
 }
 
 const voteDialog=$('voteCheck'),voteGrid=$('votePictures'),votePrompt=$('votePrompt'),voteHint=$('voteHint'),voteRetry=$('voteRetry'),voteCancel=$('voteCancel');
@@ -154,6 +363,7 @@ async function nextVoteQuestion(session){
    img.onerror=()=>{if(current())disable('图片未能加载，请换一题。')};
    button.onclick=async()=>{
     if(!current()||button.disabled||session.sending)return;
+    if(ballotView.expired()){expireVote(session);return}
     if(session.auth!==token()){finishVote(session,null,Error('账号已切换，请重新投票'));return}
     session.sending=true;lockVotePictures();clearTimeout(session.timer);voteRetry.disabled=true;voteCancel.disabled=true;
     voteHint.textContent='正在提交选票…';
@@ -173,6 +383,9 @@ async function nextVoteQuestion(session){
   if(current()){clearTimeout(session.timer);voteGrid.replaceChildren();votePrompt.textContent='暂时无法验证';voteHint.textContent=e.message}
  }finally{if(current()&&!session.sending)voteRetry.disabled=false}
 }
+function expireVote(session){
+ finishVote(session,null,Object.assign(Error('投票已截止，请查看最终结果。'),{expired:true}));
+}
 function cancelVote(){
  const session=voteSession;
  if(session&&!session.sending)finishVote(session,null,Object.assign(Error('已取消投票验证'),{cancelled:true}));
@@ -180,36 +393,125 @@ function cancelVote(){
 voteCancel.onclick=cancelVote;
 voteDialog.addEventListener('cancel',event=>{event.preventDefault();cancelVote()});
 voteRetry.onclick=()=>{if(voteSession)nextVoteQuestion(voteSession)};
-async function mutate(action,success){if(busy)return;busy=true;++selection;const controls=[...document.querySelectorAll('button,input,textarea,select')].filter(n=>!voteDialog.contains(n)),old=controls.map(n=>n.disabled);controls.forEach(n=>n.disabled=true);try{const j=await action();active=j.poll;await loadList();busy=false;render();message(success)}catch(e){if(!e.cancelled)message(e.message,true)}finally{controls.forEach((n,i)=>{if(n.isConnected)n.disabled=old[i]});busy=false}}
+async function mutate(action,success){
+ if(busy)return;
+ busy=true;++selection;
+ const focus=document.activeElement,controls=[...document.querySelectorAll('button,input,textarea,select')].filter(n=>!voteDialog.contains(n));
+ const old=controls.map(n=>n.disabled);controls.forEach(n=>n.disabled=true);
+ let expired=false;
+ try{
+  const j=await action();active=j.poll;await loadList();busy=false;render();message(success);
+ }catch(e){expired=e.expired;if(!e.cancelled)message(e.message,true)}
+ finally{
+  controls.forEach((n,i)=>{if(n.isConnected)n.disabled=old[i]});
+  busy=false;ballotView?.update();
+  if(candidateDialog.open){
+   const restore=focus?.isConnected&&!focus.disabled&&candidateDialog.contains(focus)?focus:candidateDialog.querySelector('.return-candidates');
+   restore?.focus({preventScroll:true});
+  }
+ }
+ if(expired&&pendingPollRequest===null){clearInterval(deadlineTimer);await openPoll(active.id)}
+}
 async function compress(file,maxEdge=960){
  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>12*1024*1024)throw Error('请选择12MB以内的JPG、PNG或WebP图片');const image=await createImageBitmap(file);try{if(!image.width||!image.height||image.width*image.height>40000000)throw Error('图片尺寸过大');const scale=Math.min(1,maxEdge/Math.max(image.width,image.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);for(const type of ['image/webp','image/jpeg']){if(type==='image/jpeg'){const paint=canvas.getContext('2d');paint.globalCompositeOperation='destination-over';paint.fillStyle='#fff';paint.fillRect(0,0,canvas.width,canvas.height);paint.globalCompositeOperation='source-over'}for(const quality of [.8,.65,.5]){const blob=await new Promise(r=>canvas.toBlob(r,type,quality));if(blob&&blob.size<=800000&&['image/webp','image/png','image/jpeg'].includes(blob.type))return blob;if(blob?.type!==type)break}}throw Error('图片仍过大，请选择较小的图片')}finally{image.close()}
 }
 // Runs inside the voting page's existing scope; no second account or API client.
 let carousel={slides:[],canManage:false,maxSlides:20},carouselCurrent=null,carouselTimer=null,carouselHovered=false,carouselFocused=false,carouselUploadTarget=null;
 const carouselReduced=matchMedia('(prefers-reduced-motion:reduce)');
+let carouselShownId=null,carouselPending=null;
 function carouselSlide(){return carousel.slides.find(s=>s.id===carouselCurrent)||null}
 function carouselSchedule(){
  clearTimeout(carouselTimer);
- if(carousel.slides.filter(s=>s.imageUrl).length<2||carouselReduced.matches||document.hidden||carouselHovered||carouselFocused||!carouselSlide()?.imageUrl)return;
+ if(carouselPending||carousel.slides.filter(s=>s.imageUrl).length<2||carouselReduced.matches||document.hidden||carouselHovered||carouselFocused||!carouselSlide()?.imageUrl)return;
  carouselTimer=setTimeout(()=>{if(!busy){const ready=carousel.slides.filter(s=>s.imageUrl),i=ready.findIndex(s=>s.id===carouselCurrent);carouselCurrent=ready[(i+1)%ready.length].id;paintCarousel()}else carouselSchedule()},6000);
 }
-function paintCarousel(){
- const region=$('pollCarousel'),slide=carouselSlide(),image=$('pollCarouselImage');
+function carouselControls(){
+ const region=$('pollCarousel'),slide=carouselSlide(),dots=$('carouselDots');
  region.hidden=!carousel.canManage&&!carousel.slides.some(s=>s.imageUrl);
  $('carouselTools').hidden=!carousel.canManage;
  $('carouselNew').disabled=busy;
- $('carouselDelete').disabled=busy||!slide?.canEdit;
- $('carouselUpload').disabled=busy||!!slide&&!slide.canEdit;
+ $('carouselDelete').disabled=busy||!!carouselPending||!slide?.canEdit;
+ $('carouselUpload').disabled=busy||!!carouselPending||!!slide&&!slide.canEdit;
  $('carouselPrevious').hidden=$('carouselNext').hidden=carousel.slides.length<2;
  $('carouselPrevious').disabled=$('carouselNext').disabled=busy;
- $('carouselPosition').textContent=carousel.slides.length?String(carousel.slides.findIndex(s=>s.id===carouselCurrent)+1)+' / '+carousel.slides.length:'0 / 0';
- image.hidden=!slide?.imageUrl;
- $('carouselHint').hidden=!!slide?.imageUrl;
- $('carouselHint').textContent=slide?'点击左下角“上传”添加图片':'暂无轮播图';
- if(slide?.imageUrl){const src=API+slide.imageUrl;if(image.getAttribute('src')!==src)image.src=src;image.alt='投票轮播图，第'+(carousel.slides.findIndex(s=>s.id===carouselCurrent)+1)+'张'}else image.removeAttribute('src');
- const dots=$('carouselDots');dots.replaceChildren();
- carousel.slides.forEach((s,i)=>{const b=node('button');b.type='button';b.setAttribute('aria-label','查看第'+(i+1)+'张轮播图');b.setAttribute('aria-pressed',String(s.id===carouselCurrent));b.disabled=busy;b.onclick=()=>{carouselCurrent=s.id;paintCarousel()};dots.append(b)});
- carouselSchedule();
+ const index=carousel.slides.findIndex(s=>s.id===carouselShownId);
+ $('carouselPosition').textContent=(index>=0?index+1:carousel.slides.length?'…':0)+' / '+carousel.slides.length;
+ if(dots.children.length!==carousel.slides.length||carousel.slides.some((s,i)=>dots.children[i].dataset.id!==s.id)){
+  dots.replaceChildren(...carousel.slides.map((s,i)=>{
+   const button=node('button');
+   button.type='button';button.dataset.id=s.id;button.setAttribute('aria-label','查看第'+(i+1)+'张轮播图');
+   button.onclick=()=>{carouselCurrent=s.id;paintCarousel()};
+   return button;
+  }));
+ }
+ for(const dot of dots.children){
+  dot.disabled=busy;
+  dot.setAttribute('aria-pressed',String(dot.dataset.id===carouselShownId));
+ }
+ $('carouselVisual').setAttribute('aria-busy',String(!!carouselPending));
+}
+function paintCarousel(){
+ clearTimeout(carouselTimer);
+ const slide=carouselSlide(),visual=$('carouselVisual'),hint=$('carouselHint');
+ const current=$('pollCarouselImage'),src=slide?.imageUrl?API+slide.imageUrl:null;
+ if(carouselPending){
+  if(carouselPending.src===src&&carouselPending.id===slide?.id){carouselControls();return}
+  carouselPending.cancel();
+  carouselPending=null;
+ }
+ if(current&&(!carousel.slides.some(s=>s.id===carouselShownId&&s.imageUrl&&API+s.imageUrl===current.src))){
+  current.remove();
+ }
+ if(!src){
+  visual.querySelectorAll('img').forEach(img=>img.remove());
+  carouselShownId=slide?.id||null;
+  hint.textContent=slide?'点击左下角“上传”添加图片':'暂无轮播图';
+  hint.hidden=false;carouselControls();return;
+ }
+ if(current?.isConnected&&carouselShownId===slide.id&&current.src===src){carouselControls();carouselSchedule();return}
+
+ const incoming=new Image(),request={id:slide.id,src,cancel};
+ carouselPending=request;
+ const timer=setTimeout(()=>finish(false),20000);
+ function cancel(){
+  clearTimeout(timer);
+  incoming.onload=null;incoming.onerror=null;incoming.removeAttribute('src');
+ }
+ function finish(ready){
+  if(carouselPending!==request)return;
+  clearTimeout(timer);
+  incoming.onload=null;incoming.onerror=null;
+  carouselPending=null;
+  visual.querySelectorAll('.carousel-outgoing').forEach(img=>img.remove());
+  const previous=$('pollCarouselImage');
+  carouselShownId=slide.id;
+  if(ready){
+   incoming.id='pollCarouselImage';incoming.className='carousel-picture';
+   incoming.alt='投票轮播图，第'+(carousel.slides.findIndex(s=>s.id===slide.id)+1)+'张';
+   if(previous){
+    previous.removeAttribute('id');
+    previous.alt='';previous.setAttribute('aria-hidden','true');previous.classList.add('carousel-outgoing');
+   }
+   visual.append(incoming);hint.hidden=true;
+   if(previous){
+    if(!carouselReduced.matches&&typeof incoming.animate==='function'){
+     const fade=incoming.animate([{opacity:0},{opacity:1}],{duration:280,easing:'ease-out'});
+     fade.finished.then(()=>previous.remove(),()=>previous.remove());
+    }else previous.remove();
+   }
+  }else{
+   previous?.remove();incoming.removeAttribute('src');
+   hint.textContent='图片加载失败，请重新选择这张图或刷新重试';hint.hidden=false;
+  }
+  carouselControls();carouselSchedule();
+ }
+ if(!current?.isConnected){carouselShownId=null;hint.textContent='正在加载图片…';hint.hidden=false}
+ carouselControls();
+ incoming.onload=async()=>{
+  try{if(incoming.decode)await incoming.decode();finish(true)}catch(_){finish(false)}
+ };
+ incoming.onerror=()=>finish(false);
+ incoming.src=src;
 }
 function carouselApply(j){
  const oldIndex=carousel.slides.findIndex(s=>s.id===carouselCurrent);carousel=j.carousel;
@@ -239,7 +541,6 @@ $('carouselFile').onchange=()=>{
  },'轮播图片已保存');
 };
 $('carouselPrevious').onclick=()=>carouselMove(-1);$('carouselNext').onclick=()=>carouselMove(1);
-$('pollCarouselImage').onerror=()=>{if(carouselSlide()?.imageUrl){$('pollCarouselImage').hidden=true;$('carouselHint').hidden=false;$('carouselHint').textContent='图片加载失败，请切换图片或刷新重试'}};
 $('pollCarousel').onkeydown=e=>{if(e.key==='ArrowLeft'){e.preventDefault();carouselMove(-1)}if(e.key==='ArrowRight'){e.preventDefault();carouselMove(1)}};
 $('pollCarousel').addEventListener('pointerenter',()=>{carouselHovered=true;clearTimeout(carouselTimer)});
 $('pollCarousel').addEventListener('pointerleave',()=>{carouselHovered=false;carouselSchedule()});
@@ -247,6 +548,7 @@ $('pollCarousel').addEventListener('focusin',()=>{carouselFocused=true;clearTime
 $('pollCarousel').addEventListener('focusout',e=>{if(!$('pollCarousel').contains(e.relatedTarget)){carouselFocused=false;carouselSchedule()}});
 document.addEventListener('visibilitychange',carouselSchedule);carouselReduced.addEventListener('change',carouselSchedule);
 window.addEventListener('pagehide',()=>clearTimeout(carouselTimer));
+window.addEventListener('pageshow',carouselSchedule);
 
 attachRules($('createForm'));$('reloadList').onclick=async()=>{if(busy)return;const recover=!account&&!!token();if(recover)await refreshPollAccount();await loadList();if(recover&&account&&active)await openPoll(active.id)};$('newPoll').onclick=()=>{$('createForm').hidden=false;$('pollTitle').focus()};$('cancelCreate').onclick=()=>{$('createForm').hidden=true;$('newPoll').focus()};
 $('createForm').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;++selection;$('createSubmit').disabled=true;try{const j=await api('/api/polls',{method:'POST',body:JSON.stringify({title:$('pollTitle').value,description:$('pollDescription').value,participantLimit:Number($('pollLimit').value),rules:readRules($('createForm'))})});active=j.poll;await loadList();busy=false;render();$('createForm').hidden=true;$('createForm').reset();attachRules($('createForm'));const u=new URL(location.href);u.searchParams.set('id',active.id);if(!inMainSite)history.replaceState(null,'',u);message('投票已发起，现已开放投稿。')}catch(e){message(e.message,true)}finally{busy=false;$('createSubmit').disabled=false}};

@@ -1976,6 +1976,7 @@ const adminOriginalRefreshUI=refreshUI;refreshUI=function(...args){const result=
   status.hidden=false;status.textContent='正在打开游戏投票…';
   const next=document.createElement('iframe');next.id='pollPanelFrame';next.title='游戏投票';
   const url=new URL('polls.html',location.href);url.searchParams.set('panel','1');
+  url.searchParams.set('v','7e4bdaaf2d49d7f3');
   if(id)url.searchParams.set('id',id);
   next.src=url.href;
   next.addEventListener('load',()=>{
@@ -1998,8 +1999,8 @@ const adminOriginalRefreshUI=refreshUI;refreshUI=function(...args){const result=
   if(history.state?.page!=='pollPanel')history.pushState({page:'pollPanel'},'',location.href);
   present();
  }
- function mayClose(){
-  try{return frame?.contentWindow?.pollPanelCanClose?.()!==false}catch{return true}
+ function mayClose(entirePanel=false){
+  try{return frame?.contentWindow?.pollPanelCanClose?.(entirePanel)!==false}catch{return true}
  }
  function dismiss(){
   const loginOpen=!!loginObserver;
@@ -2010,9 +2011,11 @@ const adminOriginalRefreshUI=refreshUI;refreshUI=function(...args){const result=
   trigger?.focus?.({preventScroll:true});
  }
  function requestClose(){
-  if(!frame||requestedBack||!mayClose())return;
-  if(history.state?.page==='pollPanel'){requestedBack=true;history.back()}
-  else dismiss();
+  if(!frame||requestedBack||!mayClose(true))return;
+  if(history.state?.page!=='pollPanel'){dismiss();return}
+  const innerDepth=frame.contentWindow?.pollPanelHistoryDepth?.()||0;
+  requestedBack=true;
+  history.go(-(1+innerDepth));
  }
  function openLogin(id){
   if(loginObserver||!panel.open)return;
@@ -2042,7 +2045,7 @@ const adminOriginalRefreshUI=refreshUI;refreshUI=function(...args){const result=
    if(!frame)present();
   }else if(frame){
    event.stopImmediatePropagation();
-   if(!mayClose()){requestedBack=false;history.pushState({page:'pollPanel'},'',location.href);return}
+   if(!requestedBack&&!mayClose()){history.pushState({page:'pollPanel'},'',location.href);return}
    dismiss();
   }
  },true);
