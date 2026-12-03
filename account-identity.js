@@ -121,7 +121,7 @@ dialog.innerHTML=`
   <div class="identity-footer"><button id="adminAccountLogout" type="button">${icon('leave')}退出管理员账号</button></div>
  </div>`;
 document.body.append(dialog);$('closeAdminIdentity').onclick=closeAccount;
-$('adminAvatarButton').onclick=chooseUserAvatar;
+$('adminAvatarButton').onclick=window.openProfileAvatarPicker || window.chooseUserAvatar;
 $('adminAvatarFile').onchange=event=>onUserAvatarFile(event.currentTarget);
 window.addEventListener('account-avatar-updated',async()=>{
  if(!currentUser?.isAdmin||currentUser.sessionToken!==sessionStorage.getItem('ADMIN_TOKEN'))return;
