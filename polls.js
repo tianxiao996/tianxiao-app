@@ -164,52 +164,6 @@ function entryMetadata(entry){
  group.append(node('span',entry.mine?'我的投稿':entry.submitterName+' 投稿'));
  return group;
 }
-function renderEntryCover(stage,entry,open){
- const frame=stage.querySelector('.entry-cover-frame'),images=entry.imageUrls;
- const count=node('span',undefined,'entry-cover-count');
- let index=0,swipeUntil=0;
- function show(next,lazy=false){
-  index=(next+images.length)%images.length;
-  const image=node('img',undefined,'entry-cover');
-  image.loading=lazy?'lazy':'eager';
-  image.alt=entry.title+'，第 '+(index+1)+' 张';
-  frame.replaceChildren(image);
-  ResourceGallery.bindImgEvents(image);
-  image.src=API+images[index];
-  count.textContent=(index+1)+' / '+images.length;
- }
- if(images.length)show(0,true);
- if(images.length<2){
-  const coverOpen=node('button',undefined,'entry-cover-open');
-  coverOpen.type='button';coverOpen.tabIndex=-1;
-  coverOpen.setAttribute('aria-haspopup','dialog');
-  coverOpen.setAttribute('aria-label',open.getAttribute('aria-label'));
-  coverOpen.onclick=()=>open.click();
-  stage.append(coverOpen);
-  return;
- }
- stage.setAttribute('role','group');
- stage.setAttribute('aria-label','「'+entry.title+'」的图片');
- count.setAttribute('aria-live','polite');
- stage.append(count);
- for(const direction of [-1,1]){
-  const button=node('button',undefined,'entry-cover-turn '+(direction<0?'entry-cover-prev':'entry-cover-next'));
-  button.type='button';
-  button.setAttribute('aria-label',direction<0?'上一张图片':'下一张图片');
-  button.onclick=event=>{if(!event.detail||Date.now()>=swipeUntil)show(index+direction)};
-  stage.append(button);
- }
- stage.onkeydown=event=>{
-  if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
-  if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
-  event.preventDefault();
-  show(index+(event.key==='ArrowLeft'?-1:1));
- };
- ResourceGallery.listenForSwipe(stage,direction=>{
-  swipeUntil=Date.now()+500;
-  show(index+direction);
- });
-}
 function renderBallot(p,find){
  const entries=find('.entries'),form=find('.vote-form'),submit=find('.submit-ballot');
  const withdraw=find('.withdraw-ballot'),count=find('.selection-count');
@@ -308,9 +262,17 @@ function renderBallot(p,find){
   const open=card.querySelector('.entry-open'),row=card.querySelector('.vote-row');
   card.querySelector('.entry-title').textContent=entry.title;
   card.querySelector('.entry-metadata').append(entryMetadata(entry));
-  open.setAttribute('aria-label','查看「'+entry.title+'」详情');
+  const label='查看「'+entry.title+'」详情';
+  open.setAttribute('aria-label',label);
   open.onclick=()=>showCandidate(entry.id);buttons.set(entry.id,open);
-  renderEntryCover(card.querySelector('.entry-media'),entry,open);
+  const cover=card.querySelector('.entry-cover'),coverOpen=card.querySelector('.entry-cover-open');
+  coverOpen.setAttribute('aria-label',label);
+  coverOpen.onclick=open.onclick;
+  const firstImage=entry.imageUrls?.[0]||entry.imageUrl;
+  if(firstImage){
+   ResourceGallery.bindImgEvents(cover);
+   cover.src=API+firstImage;
+  }else cover.hidden=true;
   if(p.resultsVisible)row.append(node('strong',entry.votes+' 票'));
   const controls={element:card};
   if(p.status==='voting'){
