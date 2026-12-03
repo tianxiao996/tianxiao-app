@@ -141,6 +141,11 @@ window.ResourceCatalog = (() => {
   for (const button of panel.querySelectorAll('button')) button.hidden = !retry;
   panel.hidden = !message;
  }
+ function pageLoading(page=null) {
+  if(page!==null)$('catalogPageLoadingText').textContent='正在加载第 '+page+' 页…';
+  $('catalogPageLoading').hidden=page===null;
+  $('mainScroll').classList.toggle('catalog-paging',page!==null);
+ }
  function queryFor(page) {
   const query = {page,category:currentCat,q:submittedResourceSearch};
   if (currentCat === '收藏') query.ids = strings([...favorites],validId);
@@ -148,7 +153,7 @@ window.ResourceCatalog = (() => {
   return query;
  }
  function savePosition() {
-  if (!ready || !loadedKey || history.state?.page || history.state?.resourceEditorHost) return;
+  if (!ready || !loadedKey || !$('catalogPageLoading').hidden || history.state?.page || history.state?.resourceEditorHost) return;
   try {
    const query = JSON.parse(loadedKey);
    history.replaceState({...history.state,resourceBrowse:{page:currentPage,category:query.category,q:query.q,top:$('mainScroll').scrollTop}},'');
@@ -212,11 +217,16 @@ window.ResourceCatalog = (() => {
   const controller = new AbortController();
   const started=performance.now();
   let firstReady;
-  const request={key,controller,promise:new Promise(resolve=>{firstReady=resolve})};
+  const request={key,controller,target:query.page,paging:Boolean(_cloudLoadDone&&options.paginate&&query.page!==currentPage),
+   promise:new Promise(resolve=>{firstReady=resolve})};
   inFlight=request;lastQuery=query;lastOptions=options;
   const active=()=>inFlight===request&&!controller.signal.aborted;
-  if (!_cloudLoadDone) setResourceLoadState('loading','正在加载资源目录…');
-  else { status('正在加载…'); $('resourceEmptyState').hidden=true; }
+  if(request.paging){
+   renderResourcePagination(request.target);
+   pageLoading(request.target);
+   $('resourceEmptyState').hidden=true;
+  }else if(!_cloudLoadDone)setResourceLoadState('loading','正在加载资源目录…');
+  else{status('正在加载…');$('resourceEmptyState').hidden=true}
   $('box').setAttribute('aria-busy','true');
   let shown=null,interacted=false,networkError=null,backupError=null,backupStarted=false,timer;
   const backupController=new AbortController();
@@ -225,7 +235,13 @@ window.ResourceCatalog = (() => {
   for(const event of events)document.addEventListener(event,markInteraction,{capture:true,passive:true});
   const finish=()=>{
    clearTimeout(timer); backupController.abort(); for(const event of events)document.removeEventListener(event,markInteraction,true);
-   if(inFlight===request){inFlight=null;$('box').setAttribute('aria-busy','false');}
+   if(inFlight===request){
+    if(request.paging){
+     pageLoading();
+     if(_cloudLoadDone)renderResourcePagination();
+    }
+    inFlight=null;$('box').setAttribute('aria-busy','false');
+   }
    firstReady(null);
   };
   const showError=(error,kind)=>{
@@ -238,9 +254,11 @@ window.ResourceCatalog = (() => {
     $('box').replaceChildren();$('pagination').replaceChildren();$('resourceEmptyState').hidden=true;
     counts=null;updateNavCounts();loadedKey='';_cloudLoadDone=false;
    }
-   if(_cloudLoadDone)status(message,true);
+   const restorePage=request.paging&&_cloudLoadDone;
+   if(_cloudLoadDone)status(restorePage?'第 '+request.target+' 页加载失败，当前显示第 '+currentPage+' 页。'+message:message,true);
    else{setResourceLoadState('error',label,message);$('cloudProgress').style.display='none';}
    finish();
+   if(restorePage)$('catalogStatus').scrollIntoView({block:'nearest'});
   };
   const publish=data=>{
    if(!active())return;
@@ -262,10 +280,11 @@ window.ResourceCatalog = (() => {
     }
     return;
    }
+   if(request.paging)pageLoading();
    try{render(data,query,shown?{top:$('mainScroll').scrollTop}:options);}
    catch(error){showError(error,'render');return;}
    if(!offline)remember('rememberPage',query,data);
-   shown=data;firstReady(data);
+   request.paging=false;shown=data;firstReady(data);
    $('box').setAttribute('aria-busy','false');
    record(data.catalogSource||'online',offline?0:200,started);
   };
@@ -302,16 +321,25 @@ window.ResourceCatalog = (() => {
  }
  function go(page) {
   if (!ready) return;
+  // A cosmetic refresh must not send the user back to the last displayed page.
+  if(!page&&inFlight?.paging&&JSON.stringify(queryFor(inFlight.target))===inFlight.key)return inFlight.promise;
   const query = queryFor(page || currentPage);
+  const key=JSON.stringify(query);
+  if(inFlight?.paging&&key===loadedKey){
+   inFlight.controller.abort();
+   lastQuery=query;lastOptions={scroll:Boolean(page)};
+   if(page)scrollMainToTop();
+   return;
+  }
   if (!page && inFlight && JSON.stringify(query)===loadedKey && inFlight.key===loadedKey) {
    initCardFavorites();initCompactCards();return inFlight.promise;
   }
-  if (!inFlight && JSON.stringify(query) === loadedKey && $('catalogStatus').hidden) {
+  if (!inFlight && key === loadedKey && $('catalogStatus').hidden) {
    initCardFavorites(); initCompactCards(); updateNavCounts();
    if (page) scrollMainToTop();
    return;
   }
-  return start(query,{scroll:Boolean(page)});
+  return start(query,{scroll:Boolean(page),paginate:Boolean(page)&&JSON.stringify({...query,page:currentPage})===loadedKey});
  }
  function reload() { return start(lastQuery || queryFor(currentPage),{...lastOptions,force:true}); }
  function boot() {

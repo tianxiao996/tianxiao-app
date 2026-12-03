@@ -103,9 +103,24 @@ html[data-theme="dark"] .link-report-state[data-state="dead"]{color:#ffc1ba}
 </style>
 <link rel="stylesheet" href="resource-gallery.css?v=656f1a34f135d8da">
 <script src="catalog-fallback.js?v=4d889b1a086b6e58" defer></script>
-<script src="resource-catalog.js?v=b64b24f6223d49ae" defer></script>
+<script src="resource-catalog.js?v=3704ce2560167cf1" defer></script>
 <script src="resource-gallery.js?v=e127fced3eb70129"></script>
 <link rel="stylesheet" href="work-detail.css?v=8371cd7e49bffccb">
+<style>
+#catalogPageLoading[hidden]{display:none}
+#catalogPageLoading{
+ box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:12px;
+ width:calc(100% - 28px);max-width:1180px;min-height:clamp(128px,24vh,200px);margin:12px auto;
+ border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text);
+ font:600 15px/1.5 var(--font-crayon,sans-serif)
+}
+html:root body #mainScroll.catalog-paging > :is(#catalogStatus,#box.grid,#resourceEmptyState){display:none!important}
+.catalog-page-spinner{width:22px;height:22px;box-sizing:border-box;border-radius:50%;border:2px solid var(--border);border-top-color:var(--primary);animation:catalogPageSpin .8s linear infinite}
+@keyframes catalogPageSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.catalog-page-spinner{animation:none}}
+#pagination .page-item{padding:0;font-family:inherit}
+#pagination .page-item:focus-visible{outline:2px solid var(--primary);outline-offset:-3px}
+</style>
 </head>
 <script id="turnstileApi" src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer onerror="window._tsLoadFailed=true">
 </script>
@@ -233,8 +248,10 @@ onkeydown="if(event.key==='Enter')addBlockedTag()">
 </div>
 <div id="adminMainSlot"></div>
 <div id="catalogStatus" role="status" hidden><span></span> <button type="button" hidden onclick="loadFromGrave()">重试连接</button> <button type="button" hidden onclick="ResourceCatalog.copyDiagnostic()">复制诊断信息</button></div>
-<div class="grid" id="box" aria-busy="true"></div><section id="resourceEmptyState" hidden><p>资源已加载，但当前搜索、分类或屏蔽条件下没有匹配作品。</p><button type="button" onclick="resetResourceSearch()">清除搜索并查看全部</button><button type="button" onclick="openFilterPanel()">检查屏蔽标签</button></section>
-<div id="pagination" class="pagination"></div>
+<div class="grid" id="box" aria-busy="true"></div>
+<div id="catalogPageLoading" role="status" hidden><span class="catalog-page-spinner" aria-hidden="true"></span><span id="catalogPageLoadingText"></span></div>
+<section id="resourceEmptyState" hidden><p>资源已加载，但当前搜索、分类或屏蔽条件下没有匹配作品。</p><button type="button" onclick="resetResourceSearch()">清除搜索并查看全部</button><button type="button" onclick="openFilterPanel()">检查屏蔽标签</button></section>
+<div id="pagination" class="pagination" role="navigation" aria-label="作品列表分页"></div>
 </main>
 
 <div id="noticePanelPage" class="fullpage-panel" style="display:none;">
@@ -411,7 +428,48 @@ async function saveToCloud(){
   if(!response.ok)throw Error(result.error||'保存失败');window.resourceSiteRevision=result.siteRevision;showToast('站点设置已保存');
  }catch(error){showToast(error.name==='AbortError'?'保存超时，请重新读取云端核对结果':'站点设置未保存：'+error.message,6500)}finally{clearTimeout(timer)}
 }function exportHTML(){const was=isEditMode;if(was){document.querySelectorAll(".g-name, .g-tags, .link-text, .desc-text").forEach(el=>{el.contentEditable="false";el.removeAttribute("contenteditable")})}const gate=document.getElementById("gateKeeper");const wasGate=gate.style.display;gate.style.display="flex";const clone=document.documentElement.cloneNode(true);clone.querySelector("#search").value="";clone.querySelector("body").classList.remove("admin-mode");const _cab=clone.querySelector("#adminBar");if(_cab)_cab.style.display="none";const blob=new Blob(["<!DOCTYPE html>\n"+clone.outerHTML],{type:"text/html"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="tianxiao-backup-"+Date.now()+".html";a.click();gate.style.display=wasGate;if(was){document.querySelectorAll(".g-name, .g-tags, .link-text").forEach(el=>{el.contentEditable="true"})}showToast("✅ 备份已导出")}let _toastTimer=null;function debugCardStructure(){const cards=document.querySelectorAll(".card");let report=`共 ${cards.length} 张卡片\n\n`;cards.forEach((card,i)=>{const cardId=card.dataset.cardId||"无";const useKv=card.dataset.useKv||"无";const hasWrap=!!card.querySelector(".link-wrap");const hasLinkText=!!card.querySelector(".link-text");const hasActions=!!card.querySelector(".link-actions");const hasEditBtn=!!card.querySelector(".edit-kv-btn");const name=(card.querySelector(".g-name")||{}).textContent||"?";report+=`[${i+1}] ${name.substring(0,15)}\n`;report+=`  cardId=${cardId.substring(0,20)}\n`;report+=`  useKv=${useKv} wrap=${hasWrap} lt=${hasLinkText}\n`;report+=`  actions=${hasActions} editBtn=${hasEditBtn}\n\n`});const modal=document.createElement("div");modal.style.cssText="position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.8);z-index:9999;overflow:auto;padding:20px;";const pre=document.createElement("pre");pre.style.cssText="background:#fff;padding:15px;border-radius:8px;font-size:11px;white-space:pre-wrap;word-break:break-all;";pre.textContent=report;const closeBtn=document.createElement("button");closeBtn.textContent="关闭";closeBtn.style.cssText="position:fixed;top:20px;right:20px;padding:10px 20px;background:#aaaaaa;color:#fff;border:none;border-radius:8px;font-size:14px;z-index:10000;";closeBtn.onclick=()=>modal.remove();modal.appendChild(closeBtn);modal.appendChild(pre);document.body.appendChild(modal)}function showToast(msg,duration=2500){let toast=document.getElementById("_ghToast");if(!toast){toast=document.createElement("div");toast.id="_ghToast";toast.style.cssText=`\n            position:fixed;top:20px;left:50%;transform:translateX(-50%);\n            background:rgba(30,30,30,0.92);color:#fff;padding:10px 22px;\n            border-radius:20px;font-size:13px;z-index:99999;\n            box-shadow:0 4px 15px rgba(0,0,0,0.3);transition:opacity 0.3s;\n            white-space:nowrap;pointer-events:none;\n        `;document.body.appendChild(toast)}toast.textContent=msg;toast.style.opacity="1";if(_toastTimer)clearTimeout(_toastTimer);if(duration>0){_toastTimer=setTimeout(()=>{toast.style.opacity="0"},duration)}}var submittedResourceSearch="";function submitResourceSearch(event){event?.preventDefault();const term=document.getElementById("search").value.trim();if(term.length>2000){showToast("搜索内容过长");return false}submittedResourceSearch=term;refreshUI(1);checkSearchEgg(submittedResourceSearch);return false}function refreshUI(targetPage){return window.ResourceCatalog?.go(targetPage)}
-function renderResourcePagination(){const pagContainer=document.getElementById('pagination');pagContainer.innerHTML="";if(maxPageCount>1){let numHtml=`<div class="page-numbers">`;let startPage=Math.max(1,currentPage-2);let endPage=Math.min(maxPageCount,startPage+4);if(endPage===maxPageCount)startPage=Math.max(1,maxPageCount-4);if(startPage>1){numHtml+=`<div class="page-item" onclick="refreshUI(1)">1</div>`;if(startPage>2)numHtml+=`<div class="page-dot">...</div>`}for(let i=startPage;i<=endPage;i++){numHtml+=`<div class="page-item ${i===currentPage?"active":""}" onclick="refreshUI(${i})">${i}</div>`}if(endPage<maxPageCount){if(endPage<maxPageCount-1)numHtml+=`<div class="page-dot">...</div>`;numHtml+=`<div class="page-item" onclick="refreshUI(${maxPageCount})">${maxPageCount}</div>`}numHtml+=`</div>`;let funcHtml=`\n            <div class="page-jump-row">\n                <span>跳至</span>\n                <input type="number" class="page-jump" placeholder="页码..." onkeydown="if(event.keyCode==13) { let p=parseInt(this.value); if(p>0 && p<=${maxPageCount}) refreshUI(p); else alert('没有这一页！'); }">\n                <span>/ 共 ${maxPageCount} 页</span>\n            </div>`;pagContainer.innerHTML=numHtml+funcHtml}}// Retry only the failed display image. Keep src unchanged for resource editors and sharing.
+function renderResourcePagination(selectedPage=currentPage){
+ const nav=document.getElementById('pagination');
+ if(maxPageCount<=1){nav.replaceChildren();return}
+ if(!nav.firstElementChild){
+  nav.innerHTML='<div class="page-numbers"></div><label class="page-jump-row"><span>跳至</span><input type="number" class="page-jump" min="1" placeholder="页码..." aria-label="跳至页码"><span class="page-total"></span></label>';
+  const jump=nav.querySelector('.page-jump');
+  jump.onkeydown=event=>{
+   if(event.key!=='Enter')return;
+   event.preventDefault();
+   const value=jump.valueAsNumber;
+   if(Number.isInteger(value)&&value>=1&&value<=maxPageCount)refreshUI(value);
+   else alert('没有这一页！');
+  };
+ }
+ const numbers=nav.querySelector('.page-numbers');
+ const first=Math.max(1,Math.min(selectedPage-2,maxPageCount-4)),last=Math.min(maxPageCount,first+4);
+ const range=first+'-'+last+'-'+maxPageCount;
+ const restoreFocus=numbers.contains(document.activeElement);
+ if(numbers.dataset.range!==range){
+  const pages=[];
+  if(first>1){pages.push(1);if(first>2)pages.push(null)}
+  for(let i=first;i<=last;i++)pages.push(i);
+  if(last<maxPageCount){if(last<maxPageCount-1)pages.push(null);pages.push(maxPageCount)}
+  numbers.replaceChildren(...pages.map(n=>{
+   if(n===null){const dots=document.createElement('span');dots.className='page-dot';dots.textContent='...';return dots}
+   const item=document.createElement('button');
+   item.type='button';item.className='page-item';item.dataset.page=String(n);item.textContent=n;
+   item.setAttribute('aria-label','第 '+n+' 页');item.onclick=()=>refreshUI(n);
+   return item;
+  }));
+  numbers.dataset.range=range;
+  nav.querySelector('.page-total').textContent='/ 共 '+maxPageCount+' 页';
+  nav.querySelector('.page-jump').max=maxPageCount;
+ }
+ for(const item of numbers.querySelectorAll('.page-item')){
+  const active=Number(item.dataset.page)===selectedPage;
+  item.classList.toggle('active',active);
+  if(active)item.setAttribute('aria-current','page');else item.removeAttribute('aria-current');
+  if(active&&restoreFocus&&!numbers.contains(document.activeElement))item.focus({preventScroll:true});
+ }
+}
+// Retry only the failed display image. Keep src unchanged for resource editors and sharing.
 const {bindImgEvents,imgSkeletonFrag}=ResourceGallery;
 function openGalleryPanel(){
  const panel=document.getElementById("galleryPanelPage");panel.style.display="flex";panel.style.opacity="1";showGuideChoices();
