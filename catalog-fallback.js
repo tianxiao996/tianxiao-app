@@ -237,13 +237,30 @@
       throw error;
     }
   }
-  async function detail(id, { signal } = {}) {
-    if (!state.details.some(r => r.key === id)) throw Error('详情服务暂不可用，尚未缓存此资源详情');
-    try { await manifest(signal); } catch { throwIfAborted(signal); }
-    const row = state.details.find(r => r.key === id);
-    if (row?.time > Date.now()-MAX_AGE && row.value?.siteRevision === state.revision)
-      return { ...row.value, catalogSource:'cache', catalogCachedAt:row.time };
-    throw Error('详情已有更新，请稍后重新打开');
+  async function detail(id, { signal, minRevision = 0 } = {}) {
+    let snapshot;
+    try { snapshot = await manifest(signal); } catch { throwIfAborted(signal); }
+    const fresh = row => row?.time > Date.now()-MAX_AGE && row.value?.siteRevision === state.revision;
+    const cached = state.details.find(row => row.key === id);
+    if (fresh(cached) && cached.value.metadata?.resourceRevision >= minRevision)
+      return { ...cached.value, catalogSource:'cache', catalogCachedAt:cached.time };
+
+    // Page rows can keep the download entry usable even on a first detail visit.
+    // Keep them distinct from a full description and never store them as one.
+    for (const row of [...state.pages, ...personal.values()]) {
+      if (!fresh(row)) continue;
+      const item = row.value.resources?.find(item => item.id === id && item.resourceRevision >= minRevision);
+      if (item) return { success:true, siteRevision:state.revision, metadata:publicRow(item), catalogSource:'summary' };
+    }
+    if (!snapshot) throw Error('没有可用的备用资料');
+    const get = part => json(snapshot.snapshot + '/' + part + '.json', signal, true);
+    const index = await get('i/' + bucket(id, snapshot.buckets));
+    const rank = index && Object.hasOwn(index, id) ? index[id] : -1;
+    if (!Number.isSafeInteger(rank) || rank < 0 || rank >= snapshot.total) throw Error('备用目录未收录此作品');
+    const item = await get('items/' + rank);
+    if (snapshot.siteRevision !== state.revision || item?.id !== id || !(item.resourceRevision >= minRevision))
+      throw Error('备用资料版本与当前作品不符');
+    return { success:true, siteRevision:snapshot.siteRevision, metadata:publicRow(item), catalogSource:'summary' };
   }
   window.ResourceCatalogFallback = { page, detail, peekPage, knownRevision:() => state.revision, rememberPage, rememberDetail, forgetPage, forgetDetail };
 })();

@@ -101,10 +101,11 @@ window.ResourceCatalog = (() => {
   },()=>readBackupPage(query,signal),signal);
  }
  function detail(id,signal,minRevision) {
-  function check(data) {
+  function check(data, summary = false) {
    const m = data?.metadata;
    if (!data?.success || !object(m) || m.id !== id || !nat(m.resourceRevision) ||
-       typeof m.title !== 'string' || typeof m.tags !== 'string' || typeof m.desc !== 'string' ||
+       typeof m.title !== 'string' || typeof m.tags !== 'string' ||
+       (summary ? typeof m.hasCloud !== 'boolean' || typeof m.hasExternal !== 'boolean' : typeof m.desc !== 'string') ||
        !Array.isArray(m.images) || m.images.some(item => typeof item !== 'string'))
     invalid('详情资料格式不完整');
    if (m.resourceRevision < minRevision) invalid('现有详情早于目录版本');
@@ -112,11 +113,24 @@ window.ResourceCatalog = (() => {
   }
   return withBackup(async()=>{
    let data;
-   try { data = await online(WORKER_BASE+'/api/resource-detail?id='+encodeURIComponent(id),{cache:'no-cache'},signal,check,7000); }
+   const url = WORKER_BASE+'/api/resource-detail?id='+encodeURIComponent(id);
+   const read = timeout => online(url,{cache:'no-cache'},signal,check,timeout);
+   const started = performance.now();
+   try {
+    try { data = await read(7000); }
+    catch(error) {
+     if (signal?.aborted || error.kind !== 'network' || ![0,502,503,504].includes(error.http) || performance.now()-started > 1500) throw error;
+     await new Promise(resolve => setTimeout(resolve,350));
+     data = await read(3000);
+    }
+   }
    catch(error) { if ([401,403,404,410].includes(error.http)) remember('forgetDetail',id); throw error; }
-   if (!signal.aborted) remember('rememberDetail',id,data);
+   if (!signal?.aborted) remember('rememberDetail',id,data);
    return data;
-  },async()=>check(await window.ResourceCatalogFallback.detail(id,{signal})),signal);
+  },async()=>{
+   const data = await window.ResourceCatalogFallback.detail(id,{signal,minRevision});
+   return check(data,data.catalogSource === 'summary');
+  },signal);
  }
  function sourceLabel(data) {
   if (!data.catalogSource) return '';
