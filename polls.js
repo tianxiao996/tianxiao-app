@@ -164,6 +164,15 @@ function entryMetadata(entry){
  group.append(node('span',entry.mine?'我的投稿':entry.submitterName+' 投稿'));
  return group;
 }
+function moderationButton(label,question,path,p,success,entryId){
+ const button=node('button',label,'poll-remove');
+ button.type='button';
+ button.onclick=()=>{
+  if(busy||active?.id!==p.id||!window.confirm(question))return;
+  mutate(()=>api(path,{method:'DELETE',body:JSON.stringify({pollId:p.id,revision:p.revision,entryId})}),success);
+ };
+ return button;
+}
 function renderBallot(p,find){
  const entries=find('.entries'),form=find('.vote-form'),submit=find('.submit-ballot');
  const withdraw=find('.withdraw-ballot'),count=find('.selection-count');
@@ -240,6 +249,9 @@ function renderBallot(p,find){
   part('.candidate-gallery').append(gallery(entry));
   if(p.resultsVisible)part('.candidate-result').textContent=entry.votes+' 票';
   const actions=part('.actions');
+  if(p.canManage)actions.append(moderationButton('下架此投稿',
+   '下架「'+entry.title+'」？将删除这款游戏的投稿、预览图和所得票数。多选票中的其他选择会保留。',
+   '/api/polls/entries',p,'已下架「'+entry.title+'」',entry.id));
   if(account&&p.status==='voting'){
    const choice=node('button',undefined,'detail-choice'+(single?' primary':''));
    choice.type='button';
@@ -303,6 +315,16 @@ function render(){
  if(p.resultsVisible){stat('投票人数',String(p.voterCount));stat('已投票数',String(p.totalSelections))}
  find('.rule-summary').textContent=ruleSummary(p);find('.reload').onclick=()=>openPoll(p.id);
  const manage=find('.manage');manage.hidden=!p.canManage;if(p.canManage){manage.elements.limit.value=p.participantLimit;manage.elements.phase.value=p.status;attachRules(manage,p.rules,p.rulesLocked);manage.onsubmit=e=>{e.preventDefault();mutate(()=>api('/api/polls/detail',{method:'PUT',body:JSON.stringify({id:p.id,revision:p.revision,status:manage.elements.phase.value,participantLimit:Number(manage.elements.limit.value),rules:readRules(manage)})}),'投票设置已保存')}}
+ if(p.canManage){
+  const actions=node('div',undefined,'actions');
+  if(p.rulesLocked||p.voterCount>0)actions.append(moderationButton('清空本场选票',
+   '清空「'+p.title+'」的全部选票？投稿和图片会保留，票数将归零。此操作无法撤销。',
+   '/api/polls/ballots',p,'本场选票已清空'));
+  if(p.status==='closed')actions.append(moderationButton('删除本场活动',
+   '永久删除已结束的「'+p.title+'」？本场全部投稿、图片和选票会一并删除。此操作无法撤销。',
+   '/api/polls/detail',p,'已删除「'+p.title+'」'));
+  if(actions.childElementCount)manage.querySelector('.manage-fields').append(actions);
+ }
  const form=find('.nominate');form.hidden=!account||p.status!=='submission'||!!myEntry||p.entries.length>=p.participantLimit;let files=[];
  const paintPreviews=()=>{clearPreviews();form.querySelector('.submission-previews').replaceChildren();for(const [index,file] of files.entries()){const figure=node('figure'),img=node('img');img.src=URL.createObjectURL(file);previewURLs.push(img.src);img.alt='待投稿图片'+(index+1);const remove=node('button','移除第'+(index+1)+'张');remove.type='button';remove.onclick=()=>{files.splice(index,1);paintPreviews()};figure.append(img,remove);form.querySelector('.submission-previews').append(figure)}form.querySelector('.image-count').textContent='已选'+files.length+'/4张，可分次添加'};
  form.elements.images.onchange=()=>{const incoming=Array.from(form.elements.images.files);form.elements.images.value='';const merged=[...files];for(const f of incoming){if(!merged.some(x=>x.name===f.name&&x.size===f.size&&x.lastModified===f.lastModified))merged.push(f)}if(merged.length>4){message('每款游戏最多上传4张图片，请先移除不需要的图片',true);return}files=merged;paintPreviews()};
@@ -402,7 +424,18 @@ async function mutate(action,success){
  const old=controls.map(n=>n.disabled);controls.forEach(n=>n.disabled=true);
  let expired=false;
  try{
-  const j=await action();active=j.poll;await loadList();busy=false;render();message(success);
+  const j=await action();active=j.poll;
+  if(!active){
+   closeCandidate();ballotView=null;clearInterval(deadlineTimer);clearPreviews();
+   const state={...history.state},url=new URL(location.href);
+   delete state.pollListId;delete state.pollCandidate;url.searchParams.delete('id');
+   history.replaceState(state,'',url);
+   $('pollList').replaceChildren();renderEmpty('choose');
+  }else if(history.state?.pollCandidate&&!active.entries.some(e=>e.id===history.state.pollCandidate.id)){
+   const state={...history.state};delete state.pollCandidate;history.replaceState(state,'');
+   closeCandidate();
+  }
+  await loadList();busy=false;if(active)render();message(success);
  }catch(e){expired=e.expired;if(!e.cancelled)message(e.message,true)}
  finally{
   controls.forEach((n,i)=>{if(n.isConnected)n.disabled=old[i]});

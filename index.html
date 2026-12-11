@@ -1897,7 +1897,7 @@ const adminOriginalRefreshUI=refreshUI;refreshUI=function(...args){const result=
   status.hidden=false;status.textContent='正在打开游戏投票…';
   const next=document.createElement('iframe');next.id='pollPanelFrame';next.title='游戏投票';
   const url=new URL('polls.html',location.href);url.searchParams.set('panel','1');
-  url.searchParams.set('v','5d8234d0783d9dcb');
+  url.searchParams.set('v','ce3b5533ad5cb7d3520c12b0b9e32abe98b067287a7ef99b9d68c1dcfe2df583');
   if(id)url.searchParams.set('id',id);
   next.src=url.href;
   next.addEventListener('load',()=>{

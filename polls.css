@@ -322,6 +322,9 @@ html:has(#candidateDetail[open]){overflow:hidden}
 #votePictures button {display:grid;place-items:center;min-width:0;aspect-ratio:1;padding:4px;background:var(--raised);overflow:hidden}
 #votePictures img {width:100%;height:100%;min-height:0;object-fit:contain}
 #voteCheck .actions {display:flex;justify-content:flex-end;gap:8px}
+.actions .poll-remove{color:#a63935;border-color:currentColor}
+[data-theme=dark] .actions .poll-remove{color:#ffab98}
+.manage-fields>.actions{flex-wrap:wrap}
 
 /* The parent panel supplies a close button at the end of this bar. */
 .poll-embedded .site-header{position:sticky;top:0;z-index:8}
