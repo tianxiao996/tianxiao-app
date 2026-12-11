@@ -87,10 +87,29 @@ async function previous() {
   try { return JSON.parse(await readFile(manifestFile, 'utf8')); }
   catch (error) { if (error.code === 'ENOENT') return null; throw error; }
 }
+export function homePage(m, rows) {
+  assert.equal(rows.length, Math.min(PAGE_SIZE,m.total));
+  return {format:'page-v1', siteRevision:m.siteRevision, schemaVersion:m.schemaVersion, contractVersion:m.contractVersion,
+    page:settings(m.page), resources:rows.map(metadata), categoryCounts:m.categoryCounts,
+    pagination:{page:1,pageSize:PAGE_SIZE,total:m.total,totalPages:Math.ceil(m.total/PAGE_SIZE)}};
+}
+async function writeHome(m, rows) {
+  const path = join(root,'home.json');
+  const data = JSON.stringify(homePage(m,rows))+'\n';
+  const old = await readFile(path,'utf8').catch(e => { if (e.code !== 'ENOENT') throw e; });
+  if (old === data) return;
+  const pending = join(root,'.home-'+m.snapshot);
+  await writeFile(pending,data);
+  await rename(pending,path);
+}
+async function syncExistingHome(m) {
+  assert(/^[0-9a-f]{64}$/.test(m.snapshot));
+  await writeHome(m, m.total ? JSON.parse(await readFile(join(root,m.snapshot,'p/0/1.json'),'utf8')) : []);
+}
 export async function generate({ bootstrap = false, refresh = false } = {}) {
   const old = await previous();
   const check = await publicGet('list', undefined, !refresh && old?.format === SCHEMA ? old.sourceETag : '');
-  if (check.unchanged) { console.log('Public catalog is unchanged.'); return; }
+  if (check.unchanged) { await syncExistingHome(old); console.log('Public catalog is unchanged.'); return; }
   const list = check.body;
   assert.equal(list.format, 'list-v1');
   assert(Array.isArray(list.resources));
@@ -102,7 +121,7 @@ export async function generate({ bootstrap = false, refresh = false } = {}) {
   assert.equal(new Set(rows.map(x => x.id)).size, rows.length);
   const page = settings(list.page);
   const digest = hash(JSON.stringify([SCHEMA, list.siteRevision, page, rows]));
-  if (old?.snapshot === digest) { console.log('Public catalog content is unchanged.'); return; }
+  if (old?.snapshot === digest) { await syncExistingHome(old); console.log('Public catalog content is unchanged.'); return; }
   const texts = rows.map(r => (r.title + ' ' + r.tags).toUpperCase());
   const stride = texts.reduce((max, t) => Math.max(max, t.length + 1), 1);
   const groups = ['all', ...page.categories.map(c => c.key).filter(k => k !== 'all')];
@@ -148,6 +167,7 @@ export async function generate({ bootstrap = false, refresh = false } = {}) {
     const tmpManifest = join(root, '.manifest-' + digest);
     await writeFile(tmpManifest, JSON.stringify(manifest) + '\n');
     await rename(tmpManifest, manifestFile);
+    await writeHome(manifest,rows.slice(0,PAGE_SIZE));
     // Own only the previous generation explicitly named by this site's manifest.
     if (old && /^[0-9a-f]{64}$/.test(old.snapshot) && old.snapshot !== digest) {
       const obsolete = resolve(root, old.snapshot);

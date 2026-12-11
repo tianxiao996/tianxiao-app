@@ -80,19 +80,43 @@ window.ResourceCatalog = (() => {
  function remember(action,...args) {
   try { Promise.resolve(window.ResourceCatalogFallback?.[action]?.(...args)).catch(()=>{}); } catch (_) {}
  }
- async function readOnlinePage(query,signal) {
+ async function readOnlinePage(query,signal,timeout=12500) {
   const personal = query.ids || query.blocked || query.random || query.locate;
   const url = new URL(WORKER_API);
   url.searchParams.set('format','page');
   let options = {cache:'no-cache'};
   if (personal) options = {method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(query)};
   else for (const key of ['page','q','category']) if (query[key] !== '') url.searchParams.set(key,query[key]);
-  const data = await online(url,options,signal,checkPage,12500);
+  const data = await online(url,options,signal,checkPage,timeout);
   if (data.siteRevision < (window.ResourceCatalogFallback?.knownRevision?.() ?? -1))
    invalid('服务器返回了较旧的目录版本');
   return data;
  }
- const readBackupPage = async(query,signal) => checkPage(await ResourceCatalogFallback.page(query,{signal}));
+ async function readBackupPage(query,signal,report=()=>{}) {
+  if ((query.page||1)===1 && (!query.category||query.category==='all') && !query.q && !query.blocked?.length &&
+      query.ids===undefined && !query.random && !query.locate) {
+   try {
+    const data=await online('catalog-fallback/home.json',{cache:'no-cache'},signal,checkPage,4500);
+    if(data.pagination.page!==1 || data.pagination.total!==data.categoryCounts.all ||
+       data.siteRevision<(window.ResourceCatalogFallback?.knownRevision?.()??-1)) invalid('备用首页与当前目录不一致');
+    report('备用首页','成功');
+    remember('rememberPage',query,data);
+    return {...data,catalogSource:'snapshot',catalogUpdated:data.page.updated||''};
+   } catch(error) {
+    if(signal?.aborted)throw error;
+    report('备用首页',error.http?'HTTP '+error.http:error.message);
+   }
+  }
+  try {
+   if(!window.ResourceCatalogFallback)throw Error('备用脚本未加载');
+   const data=checkPage(await ResourceCatalogFallback.page(query,{signal}));
+   report('备用分片',data.catalogSource==='cache'?'使用缓存':'成功');
+   return data;
+  }catch(error){
+   if(!signal?.aborted)report('备用分片',String(error.message).slice(0,100));
+   throw error;
+  }
+ }
  function readPage(query,signal) {
   return withBackup(async()=>{
    const data=await readOnlinePage(query,signal);
@@ -139,12 +163,14 @@ window.ResourceCatalog = (() => {
   return Number.isFinite(date.getTime())?label+'（'+date.toLocaleDateString('zh-CN')+'）':label;
  }
  let diagnostic = {kind:'就绪',http:0,ms:0};
- function record(kind,http,start) { diagnostic = {kind,http:http||0,ms:Math.max(0,Math.round(performance.now()-start))}; }
+ function record(kind,http,start,trace={}) { diagnostic = {kind,http:http||0,ms:Math.max(0,Math.round(performance.now()-start)),trace:{...trace}}; }
  async function copyDiagnostic() {
   const versions=Array.from(navigator.userAgent.matchAll(/(Edg|Firefox|CriOS|Chrome|Version)\/([\d.]+)/g));
   const browser=versions.at(-1);
+  const name=browser?.[1]==='Version'&&/Safari\//.test(navigator.userAgent)?'Safari':browser?.[1];
   const info=['资源目录诊断','类型 '+diagnostic.kind,'HTTP '+(diagnostic.http||'无'),'耗时 '+diagnostic.ms+' ms',
-    '浏览器 '+(browser?browser[1]+' '+browser[2]:'未知')].join('\n');
+    ...Object.entries(diagnostic.trace||{}).map(([k,v])=>k+' '+v),
+    '浏览器 '+(browser?name+' '+browser[2]:'未知')].join('\n');
   try { await navigator.clipboard.writeText(info);showToast('诊断信息已复制'); }
   catch (_) { const field=document.createElement('textarea');field.value=info;document.body.append(field);field.select();
    const done=document.execCommand('copy');field.remove();if(done)showToast('诊断信息已复制');else prompt('复制诊断信息',info); }
@@ -242,13 +268,15 @@ window.ResourceCatalog = (() => {
   }else if(!_cloudLoadDone)setResourceLoadState('loading','正在加载资源目录…');
   else{status('正在加载…');$('resourceEmptyState').hidden=true}
   $('box').setAttribute('aria-busy','true');
-  let shown=null,interacted=false,networkError=null,backupError=null,backupStarted=false,timer;
+  let shown=null,interacted=false,networkError=null,backupError=null,backupStarted=false,timer,retryTimer;
+  const trace={'页码':query.page||1,'主接口':'读取中','显示':'尚未显示本次请求的目录'};
+  const report=(key,value)=>{if(active())trace[key]=value};
   const backupController=new AbortController();
   const markInteraction=()=>{if(shown)interacted=true;};
   const events=['pointerdown','keydown','wheel','touchmove'];
   for(const event of events)document.addEventListener(event,markInteraction,{capture:true,passive:true});
   const finish=()=>{
-   clearTimeout(timer); backupController.abort(); for(const event of events)document.removeEventListener(event,markInteraction,true);
+   clearTimeout(timer);clearTimeout(retryTimer);backupController.abort(); for(const event of events)document.removeEventListener(event,markInteraction,true);
    if(inFlight===request){
     if(request.paging){
      pageLoading();
@@ -263,11 +291,12 @@ window.ResourceCatalog = (() => {
    const name=kind||error.kind||'network';
    const label={render:'资源显示失败',data:'资源目录校验失败',rejected:'无法读取该目录',network:'资源目录连接失败'}[name]||'资源读取失败';
    const message=label+'：'+error.message;
-   record(name,error.http,started);console.warn(message);
+   console.warn(message);
    if(name==='rejected'&&(shown||[401,403].includes(error.http))){
     $('box').replaceChildren();$('pagination').replaceChildren();$('resourceEmptyState').hidden=true;
-    counts=null;updateNavCounts();loadedKey='';_cloudLoadDone=false;
+    counts=null;updateNavCounts();loadedKey='';_cloudLoadDone=false;trace['显示']='目录未显示';
    }
+   record(name,error.http,started,trace);
    const restorePage=request.paging&&_cloudLoadDone;
    if(_cloudLoadDone)status(restorePage?'第 '+request.target+' 页加载失败，当前显示第 '+currentPage+' 页。'+message:message,true);
    else{setResourceLoadState('error',label,message);$('cloudProgress').style.display='none';}
@@ -289,8 +318,9 @@ window.ResourceCatalog = (() => {
        if(typeof src==='string'&&/^https?:\/\//i.test(src))for(const img of card.querySelectorAll('.slider-box img,.card-thumb img'))
         if(img.getAttribute('src')!==src)img.src=src;
       }
-      $('box').dataset.catalogSource='online';status('');
+      $('box').dataset.catalogSource='online';trace['显示']='实时目录';status('');
      } else status('已发现新版目录，点击更新本页',true);
+     record('online',200,started,trace);
     }
     return;
    }
@@ -300,32 +330,38 @@ window.ResourceCatalog = (() => {
    if(!offline)remember('rememberPage',query,data);
    request.paging=false;shown=data;firstReady(data);
    $('box').setAttribute('aria-busy','false');
-   record(data.catalogSource||'online',offline?0:200,started);
+   trace['显示']=offline?sourceLabel(data):'实时目录';
+   record(data.catalogSource||'online',offline?0:200,started,trace);
   };
   const settleOffline=()=>{
    if(!active()||!networkError)return;
    if(shown){
-    record(networkError.kind,networkError.http,started);
+    record(networkError.kind,networkError.http,started,trace);
     status(sourceLabel(shown)+'；'+networkError.message,true);finish();
    }else if(backupError) showError(networkError);
   };
   const backup=()=>{
    if(!active()||backupStarted)return;backupStarted=true;
-   if(!window.ResourceCatalogFallback){backupError=true;settleOffline();return;}
-   readBackupPage(query,backupController.signal).then(data=>{if(!active())return;publish(data);settleOffline();},
+   readBackupPage(query,backupController.signal,report).then(data=>{if(!active())return;publish(data);settleOffline();},
     error=>{if(!active())return;backupError=error;console.warn('备用目录读取失败',error.message);settleOffline();});
   };
   controller.signal.addEventListener('abort',finish,{once:true});
   // Begin the live read immediately. A cache hit can paint before the network settles.
-  readOnlinePage(query,controller.signal).then(data=>{
-   if(!active())return;publish(data);finish();
+  function live(attempt){readOnlinePage(query,controller.signal,attempt===1?12500:3500).then(data=>{
+   if(!active())return;trace['主接口']='成功（第 '+attempt+' 次）';publish(data);finish();
   },error=>{
-   if(!active())return;networkError=error;
+   if(!active())return;
+   trace['主接口']=(error.http?'HTTP '+error.http:error.message)+'（第 '+attempt+' 次）';
+   if(attempt===1 && error.kind==='network' && [0,502,503,504].includes(error.http) && error.message!=='连接超时'){
+    clearTimeout(timer);if(!shown)backup();retryTimer=setTimeout(()=>{if(active())live(2)},400);return;
+   }
+   networkError=error;
    if(error.kind==='rejected'){remember('forgetPage',query);showError(error);return;}
    clearTimeout(timer);
    if(shown){settleOffline();return;}
    backup();settleOffline();
-  });
+  });}
+  live(1);
   if (!options.force && !query.random) {
    try {const cached=window.ResourceCatalogFallback?.peekPage?.(query);if(cached)publish(checkPage(cached));}
    catch(error){console.warn('已忽略无效的目录缓存',error.message);}
