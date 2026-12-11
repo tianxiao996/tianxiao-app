@@ -54,14 +54,26 @@
   if (previousFocus?.isConnected) previousFocus.focus();
   error ? session.reject(error) : session.resolve(token);
  }
- async function jsonRequest(path, body, session) {
+ async function jsonRequest(path, body, session, timeout = 18000) {
   const controller = new AbortController(); session.controller = controller;
-  const timer = setTimeout(() => controller.abort(), 18000);
+  const timer = setTimeout(() => controller.abort(), timeout);
   try {
    const response = await fetch(base + path, { method: 'POST', credentials: 'omit', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: controller.signal });
-   const data = await response.json();
+   let data;
+   try { data = await response.json(); }
+   catch (e) {
+    if (response.ok && (e.name === 'TypeError' || e.name === 'AbortError')) throw e;
+    throw Object.assign(Error(response.ok ? '验证服务返回的数据不完整，请重试' : '验证服务暂不可用（HTTP ' + response.status + '）'), {status:response.status});
+   }
+   if (!data || typeof data !== 'object') throw Object.assign(Error('验证服务返回的数据不完整，请重试'),{status:response.status});
    if (!response.ok || !data.success) throw Object.assign(Error(data.error || '验证暂不可用，请重试'), { code: data.code, status: response.status, attemptsLeft: data.attemptsLeft, cooldownSeconds: response.status === 429 && data.cooldown === true && Number.isFinite(data.retryAfter) && data.retryAfter > 0 ? data.retryAfter : null, reset: data.reset === true && (response.status === 403 || response.status === 409) });
    return data;
+  } catch (e) {
+   if (e.name === 'TypeError' || e.name === 'AbortError') {
+    const reason = navigator.onLine === false ? '当前设备未联网' : controller.signal.aborted ? '验证请求超时' : '未能连接图片验证服务';
+    throw Object.assign(Error(reason), {transport:true});
+   }
+   throw e;
   } finally { clearTimeout(timer); }
  }
  async function load(session) {
@@ -69,11 +81,21 @@
   const grid = document.getElementById('memeCaptchaGrid'), refresh = document.getElementById('memeCaptchaRefresh'), retry = document.getElementById('memeCaptchaRetry');
   gridBusy(true); expiry(''); grid.replaceChildren(); document.getElementById('memeCaptchaQuestion').textContent = '正在加载题目…'; message(''); retry.hidden = true; refresh.disabled = true;
   try {
-   const data = await jsonRequest('/api/meme-captcha/new', { purpose: session.purpose, subject: session.subject }, session);
+   const fetchQuestion = timeout => jsonRequest('/api/meme-captcha/new', { purpose:session.purpose, subject:session.subject }, session, timeout);
+   let data;
+   try { data = await fetchQuestion(10000); }
+   catch (e) {
+    if (!active(session,generation)) return;
+    if (navigator.onLine === false || e.code || (!e.transport && ![502,503,504].includes(e.status))) throw e;
+    message('题目暂未载入，正在重试…');
+    await new Promise(resolve => setTimeout(resolve,500));
+    if (!active(session,generation)) return;
+    data = await fetchQuestion(7000);
+   }
    if (!active(session, generation)) return;
    showChallenge(session,data);
   } catch (e) {
-   if (active(session, generation)) { if(e.code==='DOWNLOAD_TURNSTILE_REQUIRED'){close(e);return;} if (e.cooldownSeconds) { showCooldown(session, e.cooldownSeconds); return; } clearTimeout(session.imageTimer); clearTimeout(session.questionTimer); expiry(''); gridBusy(false); disableGrid(); document.getElementById('memeCaptchaQuestion').textContent = '题目加载失败'; message(e.name === 'AbortError' ? '连接超时，请重试' : e.message); retry.hidden = false; }
+   if (active(session, generation)) { if(e.code==='DOWNLOAD_TURNSTILE_REQUIRED'){close(e);return;} if (e.cooldownSeconds) { showCooldown(session, e.cooldownSeconds); return; } clearTimeout(session.imageTimer); clearTimeout(session.questionTimer); expiry(''); gridBusy(false); disableGrid(); document.getElementById('memeCaptchaQuestion').textContent = '题目加载失败'; message(e.transport ? e.message+'，请检查网络后点击「重试加载」。' : e.message); retry.hidden = false; }
   } finally { if (active(session, generation)) refresh.disabled = false; }
  }
  function showChallenge(session,data){
