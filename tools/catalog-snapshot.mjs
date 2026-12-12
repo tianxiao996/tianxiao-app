@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 const PAGE_SIZE = 30;
 const BUCKETS = 32;
 const API = 'https://api.tian-xiao.com/api/data';
+const SEARCH_VERSION = 2;
 const SCHEMA = 'catalog-snapshot-v1';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'catalog-fallback');
 const manifestFile = join(root, 'manifest.json');
@@ -24,7 +25,7 @@ function metadata(raw) {
     row.size = pick(raw.size, ['bytes', 'label', 'source']);
     assert(Object.values(row.size).every(x => ['string', 'number'].includes(typeof x)));
   } else if (Object.hasOwn(raw, 'size')) row.size = null;
-  for (const key of ['gameVersion', 'originalTitle', 'rjCode', 'company', 'translationTeam', 'officialUrl']) {
+  for (const key of ['gameVersion', 'originalTitle', 'rjCode', 'company', 'translationTeam', 'portingTeam', 'officialUrl']) {
     if (Object.hasOwn(raw, key)) { assert.equal(typeof raw[key], 'string'); row[key] = raw[key]; }
   }
   return row;
@@ -108,7 +109,7 @@ async function syncExistingHome(m) {
 }
 export async function generate({ bootstrap = false, refresh = false } = {}) {
   const old = await previous();
-  const check = await publicGet('list', undefined, !refresh && old?.format === SCHEMA && old.searchVersion === 1 ? old.sourceETag : '');
+  const check = await publicGet('list', undefined, !refresh && old?.format === SCHEMA && old.searchVersion === SEARCH_VERSION ? old.sourceETag : '');
   if (check.unchanged) { await syncExistingHome(old); console.log('Public catalog is unchanged.'); return; }
   const list = check.body;
   assert.equal(list.format, 'list-v1');
@@ -120,7 +121,7 @@ export async function generate({ bootstrap = false, refresh = false } = {}) {
   const rows = bootstrap ? list.resources.map(metadata).sort((a,b) => Number(b.isPinned) - Number(a.isPinned)) : await sourcePages(list);
   assert.equal(new Set(rows.map(x => x.id)).size, rows.length);
   const page = settings(list.page);
-  const digest = hash(JSON.stringify([SCHEMA, 'original-title-search-v1', list.siteRevision, page, rows]));
+  const digest = hash(JSON.stringify([SCHEMA, SEARCH_VERSION, list.siteRevision, page, rows]));
   if (old?.snapshot === digest) { await syncExistingHome(old); console.log('Public catalog content is unchanged.'); return; }
   const texts = rows.map(r => (r.title + ' ' + r.tags).toUpperCase());
   const stride = texts.reduce((max, t) => Math.max(max, t.length + 1), 1);
@@ -129,7 +130,7 @@ export async function generate({ bootstrap = false, refresh = false } = {}) {
   const categoryCounts = Object.create(null);
   const files = new Map();
   // Fetch just the searchable public strings if a live search fails. Rank is the array offset.
-  files.set('search.json', rows.map(r => [r.title, r.originalTitle || '', r.rjCode || '', r.company || '', r.tags]));
+  files.set('search.json', rows.map(r => [r.title, r.originalTitle || '', r.rjCode || '', r.company || '', r.tags, r.portingTeam || '']));
   groups.forEach((category, group) => {
     const key = category === 'all' ? '' : category.trim().toUpperCase();
     const groupRows = rows.filter((_r, i) => texts[i].includes(key));
@@ -150,7 +151,7 @@ export async function generate({ bootstrap = false, refresh = false } = {}) {
     }
   });
   for (let i = 0; i < BUCKETS; i++) { files.set('i/' + i + '.json', ids[i]); files.set('x/' + i + '.json', chars[i]); }
-  const manifest = { format: SCHEMA, searchVersion:1, snapshot: digest, siteRevision: list.siteRevision, schemaVersion: list.schemaVersion, contractVersion: list.contractVersion,
+  const manifest = { format: SCHEMA, searchVersion:SEARCH_VERSION, snapshot: digest, siteRevision: list.siteRevision, schemaVersion: list.schemaVersion, contractVersion: list.contractVersion,
     sourceETag: check.etag, page, pageSize: PAGE_SIZE, total: rows.length, categoryCounts, groups, stride, buckets: BUCKETS };
   await mkdir(root, { recursive: true });
   const tmp = await mkdtemp(join(root, '.build-'));

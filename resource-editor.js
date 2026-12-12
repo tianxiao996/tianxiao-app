@@ -11,7 +11,7 @@ let pendingRemarkSettings=false;
 if(embedded)document.documentElement.classList.add('embedded-editor');
 window.addEventListener('message',event=>{if(!embedded||event.origin!==location.origin||event.source!==window.parent||event.data?.channel!==hostChannel)return;if(event.data.type==='resource-editor:request-close')leaveEditor();else if(event.data.type==='resource-editor:open-settings'&&event.data.settings==='remarks'){pendingRemarkSettings=true;openRemarkSettings()}});
 window.addEventListener('keydown',event=>{if(embedded&&event.key==='Escape'){event.preventDefault();leaveEditor()}});
-const names=['title','tags','gameVersion','originalTitle','rjCode','company','translationTeam','desc','officialUrl'];
+const names=['title','tags','gameVersion','originalTitle','rjCode','company','translationTeam','portingTeam','desc','officialUrl'];
 const makeId=prefix=>prefix+crypto.randomUUID().replaceAll('-','');
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node}
 function button(text,action,cls){const node=el('button',cls,text);node.type='button';node.addEventListener('click',action);return node}
@@ -57,7 +57,7 @@ function canLeave(){if(state.busy||state.uploading)return false;if(!state.dirty)
 function renderList(){
  if(!state.admin)return;
  syncControls();const saved=drafts(),entries=new Map(state.resources.filter(r=>!removedDraftIds.has(r.id)).map(r=>[r.id,{...r,published:r.published!==false}]));
- for(const [id,d]of saved){if(removedDraftIds.has(id))continue;if(state.admin.role==='contributor'&&d.baseRevision>0&&listLoaded&&!entries.has(id))continue;const cloud=entries.get(id);entries.set(id,{...(cloud||{id,revision:d.baseRevision,published:false}),copySourceId:d.copySourceId||d.baseSnapshot?.copySourceId||cloud?.copySourceId||null,title:d.metadata.title||cloud?.title||'未命名草稿',tags:d.metadata.tags||'',originalTitle:d.metadata.originalTitle??cloud?.originalTitle,rjCode:d.metadata.rjCode??cloud?.rjCode,company:d.metadata.company??cloud?.company,draft:d})}
+ for(const [id,d]of saved){if(removedDraftIds.has(id))continue;if(state.admin.role==='contributor'&&d.baseRevision>0&&listLoaded&&!entries.has(id))continue;const cloud=entries.get(id);entries.set(id,{...(cloud||{id,revision:d.baseRevision,published:false}),copySourceId:d.copySourceId||d.baseSnapshot?.copySourceId||cloud?.copySourceId||null,title:d.metadata.title||cloud?.title||'未命名草稿',tags:d.metadata.tags||'',originalTitle:d.metadata.originalTitle??cloud?.originalTitle,rjCode:d.metadata.rjCode??cloud?.rjCode,company:d.metadata.company??cloud?.company,portingTeam:d.metadata.portingTeam??cloud?.portingTeam,draft:d})}
  const query=ResourceSearch.query($('resourceSearch').value),filter=$('resourceFilter').value;
  const matched=[],scores=new Map();
  for(const row of entries.values()){
@@ -277,7 +277,7 @@ async function postResource(body){
  return result;
 }
 function rememberPublished(resource){
-  const summary={id:resource.id,publisherAccountId:resource.publisherAccountId,title:resource.metadata.title,tags:resource.metadata.tags,originalTitle:resource.metadata.originalTitle,rjCode:resource.metadata.rjCode,company:resource.metadata.company,revision:resource.revision,createdAt:resource.createdAt||0,published:resource.published,copySourceId:resource.copySourceId||null},index=state.resources.findIndex(r=>r.id===summary.id);listChanges.set(summary.id,summary);if(index>=0)state.resources[index]=summary;else state.resources.unshift(summary);renderList();
+  const summary={id:resource.id,publisherAccountId:resource.publisherAccountId,title:resource.metadata.title,tags:resource.metadata.tags,originalTitle:resource.metadata.originalTitle,rjCode:resource.metadata.rjCode,company:resource.metadata.company,portingTeam:resource.metadata.portingTeam,revision:resource.revision,createdAt:resource.createdAt||0,published:resource.published,copySourceId:resource.copySourceId||null},index=state.resources.findIndex(r=>r.id===summary.id);listChanges.set(summary.id,summary);if(index>=0)state.resources[index]=summary;else state.resources.unshift(summary);renderList();
 }
 async function publishSelected(){
  if(state.busy||state.uploading||loadingId||!selectedDrafts.size||!canLeave())return;
@@ -357,7 +357,7 @@ function applyDraft(draft,fromStorage=false){
  const ids=new Set();for(const r of draft.records){if(!/^lnk_[a-zA-Z0-9_-]{8,96}$/.test(r.id)||ids.has(r.id)||r.resourceId!==state.id)throw Error('草稿链接 ID 或资源绑定无效');ids.add(r.id);for(const key of ['url','driveName','extractionCode','unzipPassword','remark'])if(typeof r[key]!=='string')throw Error('草稿下载字段不完整')}
  for(const image of draft.images)if(typeof image.url!=='string')throw Error('草稿图片格式无效');
  const cloudRevision=state.base.revision;
- const fields={originalTitle:state.base.metadata.originalTitle||'',...draft.metadata};
+ const fields={originalTitle:state.base.metadata.originalTitle||'',portingTeam:state.base.metadata.portingTeam||'',...draft.metadata};
  for(const name of names)if(typeof fields[name]!=='string')throw Error('草稿资料字段不完整');
  for(const name of names)$(name).value=fields[name];
  $('size').value=String(draft.sizeText||'');$('isPinned').checked=!!draft.isPinned;state.images=copy(draft.images);state.records=copy(draft.records);state.base.revision=draft.baseRevision;state.restoreRevision=draft.restoreRevision||null;state.lastSubmission=draft.lastSubmission||null;state.availableDraft=null;state.copySourceId=draft.copySourceId||draft.baseSnapshot?.copySourceId||state.copySourceId;$('draftBanner').hidden=true;renderImages();renderLinks();
@@ -409,7 +409,7 @@ async function copyResource(){
   const r=result.resource;if(result.contractVersion!==1||!r||r.id===source.id||r.metadata?.id!==r.id||(!r.published&&(!result.draftOnly||r.revision!==0||r.records?.length!==0||r.copySourceId!==source.id)))throw Error('复制响应无效，请保留当前页面后重试');
   ++navigation;clearTimeout(draftTimer);resourceCache.set(r.id,copy(r));
   if(r.published){
-   const summary={id:r.id,publisherAccountId:r.publisherAccountId,title:r.metadata.title,tags:r.metadata.tags,originalTitle:r.metadata.originalTitle,rjCode:r.metadata.rjCode,company:r.metadata.company,revision:r.revision,createdAt:r.createdAt||0,published:true,copySourceId:r.copySourceId||source.id};listChanges.set(r.id,summary);state.resources=[summary,...state.resources.filter(x=>x.id!==r.id)];
+   const summary={id:r.id,publisherAccountId:r.publisherAccountId,title:r.metadata.title,tags:r.metadata.tags,originalTitle:r.metadata.originalTitle,rjCode:r.metadata.rjCode,company:r.metadata.company,portingTeam:r.metadata.portingTeam,revision:r.revision,createdAt:r.createdAt||0,published:true,copySourceId:r.copySourceId||source.id};listChanges.set(r.id,summary);state.resources=[summary,...state.resources.filter(x=>x.id!==r.id)];
   }
   showResource(r);
   if(!r.published){state.dirty=true;state.draftPending=true;if(!persistDraft(true))throw Error('复制草稿未能写入本机，请保留当前表单并导出草稿')}

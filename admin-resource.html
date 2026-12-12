@@ -9,8 +9,8 @@
 <link rel="stylesheet" href="resource-editor.css?v=bba62ad956d4f013">
 <script src="link-editor.js?v=792563cdda2f6e77" defer></script>
 <script src="resource-image-tools.js?v=ed879c61ccd84a42da4904f572edadf5a77cefa9cef7994dfd1ac105c97d56bf" defer></script>
-<script src="resource-search.js?v=a8d6e6277a7d5fd93c17ddd6e17917a0ff34b2041b6364e8b2ef4c770ae8d20a" defer></script>
-<script src="resource-editor.js?v=f6b09f4485c81b2493bc3e4af3598551a29809a42bebf18b0e6be299ee69c2bc" defer></script>
+<script src="resource-search.js?v=ee0424af179a71311a981249f75c60c14305e9a65b52eb579060898a97835cb0" defer></script>
+<script src="resource-editor.js?v=8c0c9f8c67b78aecfa519fc42649ee1e5c58695ef1a2fb4d6272027a6d082c16" defer></script>
 <link rel="icon" type="image/png" sizes="32x32" href="assets/site-icons/cat-f881eec6c104-32.png">
 <link rel="icon" type="image/svg+xml" sizes="any" href="assets/site-icons/cat-face-e758088f6eb0.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/site-icons/cat-f881eec6c104-180.png">
@@ -21,7 +21,7 @@
 <p id="status" class="status" role="status" aria-live="polite">正在读取管理员信息…</p>
 <section id="locked" class="empty" hidden><h1 id="accessTitle">正在验证管理员</h1><p id="accessMessage" role="status"></p><div class="toolbar"><button id="retryAccess" type="button" hidden>重新验证</button><a id="accessReturn" class="primary button-link" href="./">返回网站</a></div></section>
 <div id="workspace" class="workspace" hidden>
-<aside><button id="newResource" class="primary wide" type="button">新增资源</button><details id="resourceBrowser"><summary>切换资源 <span id="resourceCount"></span></summary><label class="search-label"><span>搜索资源</span><input id="resourceSearch" type="search" placeholder="标题、原名、编号、开发者或标签" autocomplete="off"></label><div class="resource-list-tools"><select id="resourceFilter" aria-label="资源状态"><option value="all">全部资源</option><option value="mine">我的发布</option><option value="drafts">草稿</option><option value="published">已发布</option></select><button id="refreshList" type="button">刷新列表</button></div><div class="batch-tools"><span id="draftCount" class="hint"></span><button type="button" id="publishSelected" disabled>发布选中草稿</button></div><ul id="batchResults" aria-live="polite"></ul><p id="listStatus" class="hint" role="status"></p><div id="resourceList" class="resource-list"></div></details><details id="linkReportInbox"><summary>链接报告</summary><p id="reportQueueHint" class="hint" role="status"></p><div id="linkReportQueue" class="resource-list"></div><button id="moreLinkReports" type="button" hidden>加载更多</button></details></aside>
+<aside><button id="newResource" class="primary wide" type="button">新增资源</button><details id="resourceBrowser"><summary>切换资源 <span id="resourceCount"></span></summary><label class="search-label"><span>搜索资源</span><input id="resourceSearch" type="search" placeholder="标题、原名、编号、开发者、移植者或标签" autocomplete="off"></label><div class="resource-list-tools"><select id="resourceFilter" aria-label="资源状态"><option value="all">全部资源</option><option value="mine">我的发布</option><option value="drafts">草稿</option><option value="published">已发布</option></select><button id="refreshList" type="button">刷新列表</button></div><div class="batch-tools"><span id="draftCount" class="hint"></span><button type="button" id="publishSelected" disabled>发布选中草稿</button></div><ul id="batchResults" aria-live="polite"></ul><p id="listStatus" class="hint" role="status"></p><div id="resourceList" class="resource-list"></div></details><details id="linkReportInbox"><summary>链接报告</summary><p id="reportQueueHint" class="hint" role="status"></p><div id="linkReportQueue" class="resource-list"></div><button id="moreLinkReports" type="button" hidden>加载更多</button></details></aside>
 <main><div id="resourceLoading" class="notice" role="status" hidden><span id="resourceLoadingText"></span><button id="retryResource" type="button" hidden>重试读取</button></div>
 <section id="welcome" class="empty"><h1>集中编辑一份资源</h1><p>切换资源，或点击新增。标题、图片、作品信息和下载链接在同一个页面管理。</p></section>
 <details id="remarkManager" class="subpanel owner-field"><summary>管理快捷备注</summary><p class="hint">最多20条，支持换行。选择后直接填入备注；修改预设不会改动已有链接。</p><div id="remarkRows"></div><div class="toolbar"><button id="addRemark" type="button">添加快捷备注</button><button id="saveRemarks" type="button">保存快捷备注</button></div><p id="remarkStatus" class="hint" role="status"></p></details>
@@ -39,6 +39,7 @@
 <label>DL编号<input id="rjCode" name="rjCode" placeholder="自由填写，可留空" autocomplete="off"></label>
 <label>开发者<input id="company" name="company" maxlength="160" autocomplete="off"></label>
 <label>汉化<input id="translationTeam" name="translationTeam" maxlength="160" placeholder="汉化组名称；可留空" autocomplete="off"></label>
+<label>移植者<input id="portingTeam" name="portingTeam" maxlength="160" placeholder="个人或团队名称，可留空" autocomplete="off"></label>
 <label class="full">正版链接<input id="officialUrl" name="officialUrl" type="url" maxlength="4096" placeholder="正版销售页或官网；可留空" autocomplete="off"></label>
 <label class="full">简介<textarea id="desc" name="desc" rows="4" maxlength="100000" placeholder="填写资源简介，支持换行"></textarea></label>
 </div><details class="editor-more owner-field"><summary>更多设置</summary>

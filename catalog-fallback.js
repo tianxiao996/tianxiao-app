@@ -4,7 +4,7 @@
   const STORAGE = 'TX_PUBLIC_CATALOG_PAGES_V1';
   const PAGE_SIZE = 30;
   const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
-  const publicFields = ['id','title','tags','hasExternal','hasCloud','isPinned','isFav','resourceRevision','images','gameVersion','originalTitle','rjCode','company','translationTeam','officialUrl'];
+  const publicFields = ['id','title','tags','hasExternal','hasCloud','isPinned','isFav','resourceRevision','images','gameVersion','originalTitle','rjCode','company','translationTeam','portingTeam','officialUrl'];
   const state = { revision: -1, pages: [], details: [] };
   const personal = new Map();
   const assets = new Map();
@@ -152,7 +152,7 @@
     const category = (q.category || 'all').trim();
     const favorites = category === '收藏';
     const blocked = favorites ? [] : unique((q.blocked || []).map(x => x.trim().toUpperCase()).filter(Boolean));
-    const search = m.searchVersion === 1 ? ResourceSearch.query(q.q) : null;
+    const search = [1,2].includes(m.searchVersion) ? ResourceSearch.query(q.q) : null;
     const wanted = search ? [] : unique(terms(q.q));
     const group = m.groups.indexOf(category);
     const common = group >= 0 && !favorites && q.ids === undefined && !blocked.length && !wanted.length && !search;
@@ -199,9 +199,9 @@
         index=searchIndexes.get(fields);
         if(!index){
           index=fields.map(values=>{
-            if(!Array.isArray(values) || values.length!==5 || values.some(s=>typeof s!=='string')) throw Error('备用搜索字段异常');
-            const [title,originalTitle,rjCode,company,tags]=values;
-            return ResourceSearch.index({title,originalTitle,rjCode,company,tags});
+            if(!Array.isArray(values) || values.length!==(m.searchVersion===2 ? 6 : 5) || values.some(s=>typeof s!=='string')) throw Error('备用搜索字段异常');
+            const [title,originalTitle,rjCode,company,tags,portingTeam]=values;
+            return ResourceSearch.index({title,originalTitle,rjCode,company,tags,portingTeam});
           });
           searchIndexes.set(fields,index);
         }

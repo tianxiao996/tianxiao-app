@@ -21,13 +21,14 @@ const ResourceSearch = (() => {
     const code = prefix?.[1] || '';
     const rj = compact(fold(row.rjCode));
     const company = fold(row.company);
+    const portingTeam = fold(row.portingTeam);
     const tags = fold(row.tags);
     const names = [compact(name),compact(original)];
     if (prefix) names.push(compact(title));
     if (original.includes('/')) names.push(...original.split('/').map(compact));
-    const fields = [...names,code,rj,compact(company),...tags.split(/\s+/).map(compact)].filter(Boolean);
+    const fields = [...names,code,rj,compact(company),compact(portingTeam),...tags.split(/\s+/).map(compact)].filter(Boolean);
     if (includeId) fields.push(compact(fold(row.id)));
-    return {names,code,rj,fields,raw:[title,original,rj,company,tags,includeId ? fold(row.id) : ''].join('\n')};
+    return {names,code,rj,fields,raw:[title,original,rj,company,portingTeam,tags,includeId ? fold(row.id) : ''].join('\n')};
   }
   function score(row, q) {
     if (!q) return 0;
