@@ -327,7 +327,32 @@ function render(){
  }
  const form=find('.nominate');form.hidden=!account||p.status!=='submission'||!!myEntry||p.entries.length>=p.participantLimit;let files=[];
  const paintPreviews=()=>{clearPreviews();form.querySelector('.submission-previews').replaceChildren();for(const [index,file] of files.entries()){const figure=node('figure'),img=node('img');img.src=URL.createObjectURL(file);previewURLs.push(img.src);img.alt='待投稿图片'+(index+1);const remove=node('button','移除第'+(index+1)+'张');remove.type='button';remove.onclick=()=>{files.splice(index,1);paintPreviews()};figure.append(img,remove);form.querySelector('.submission-previews').append(figure)}form.querySelector('.image-count').textContent='已选'+files.length+'/4张，可分次添加'};
- form.elements.images.onchange=()=>{const incoming=Array.from(form.elements.images.files);form.elements.images.value='';const merged=[...files];for(const f of incoming){if(!merged.some(x=>x.name===f.name&&x.size===f.size&&x.lastModified===f.lastModified))merged.push(f)}if(merged.length>4){message('每款游戏最多上传4张图片，请先移除不需要的图片',true);return}files=merged;paintPreviews()};
+ function addImages(incoming,pasted=false){
+  const merged=[...files];
+  for(const f of incoming){
+   if(!['image/jpeg','image/png','image/webp'].includes(f.type)||!f.size||f.size>12*1024*1024){
+    message('请选择12MB以内的JPG、PNG或WebP图片',true);return;
+   }
+   if(pasted||!merged.some(x=>x.name===f.name&&x.size===f.size&&x.lastModified===f.lastModified))merged.push(f);
+  }
+  if(merged.length>4){message('每款游戏最多上传4张图片，请先移除不需要的图片',true);return}
+  files=merged;paintPreviews();message('');
+ }
+ form.elements.images.onchange=()=>{
+  addImages(Array.from(form.elements.images.files));
+  form.elements.images.value='';
+ };
+ form.tabIndex=-1;
+ form.addEventListener('click',event=>{
+  if(!event.target.closest('button,input,textarea,label,a'))form.focus({preventScroll:true});
+ });
+ form.onpaste=event=>{
+  if(busy||form.hidden||candidateDialog.open||voteDialog.open)return;
+  if(event.target.closest?.('input,textarea')&&event.clipboardData?.getData('text/plain'))return;
+  const incoming=ResourceImageTools.pastedImages(event);
+  if(!incoming.length)return;
+  event.preventDefault();addImages(incoming,true);
+ };
  const descriptionInput=form.elements.description,descriptionLimit=form.querySelector('#entryDescriptionLimit');
  descriptionInput.oninput=()=>{
   const count=Array.from(descriptionInput.value.trim()).length;
@@ -543,13 +568,26 @@ $('carouselUpload').onclick=()=>{if(!busy){carouselUploadTarget=carouselSlide();
 $('carouselFile').onchange=()=>{
  const file=$('carouselFile').files[0];$('carouselFile').value='';if(!file)return;
  const target=carouselUploadTarget;carouselUploadTarget=null;
+ uploadCarousel(file,target);
+};
+$('pollCarousel').onpaste=event=>{
+ if(busy||!carousel.canManage||$('carouselUpload').disabled||candidateDialog.open||voteDialog.open)return;
+ const files=ResourceImageTools.pastedImages(event);
+ if(!files.length)return;
+ event.preventDefault();
+ if(files.length!==1)return message('轮播图每次只能粘贴一张图片',true);
+ const slide=carouselSlide();
+ if(slide?.imageUrl&&!confirm('用粘贴的图片替换当前轮播图？原图将被删除。'))return;
+ uploadCarousel(files[0],slide);
+};
+function uploadCarousel(file,target){
  carouselMutate(async()=>{
   message('正在压缩并上传轮播图片…');const blob=await compress(file,1600);let slide=target;
   if(!slide){const created=await api('/api/polls/carousel',{method:'POST',body:'{}'});carouselApply(created);slide=carouselSlide()}
   const body=new FormData();body.append('id',slide.id);body.append('revision',String(slide.revision));body.append('image',blob,'carousel.'+({'image/webp':'webp','image/png':'png','image/jpeg':'jpg'}[blob.type]));
   return api('/api/polls/carousel/upload',{method:'POST',body});
  },'轮播图片已保存');
-};
+}
 $('carouselPrevious').onclick=()=>carouselMove(-1);$('carouselNext').onclick=()=>carouselMove(1);
 $('pollCarousel').onkeydown=e=>{if(e.key==='ArrowLeft'){e.preventDefault();carouselMove(-1)}if(e.key==='ArrowRight'){e.preventDefault();carouselMove(1)}};
 attachRules($('createForm'));$('reloadList').onclick=async()=>{if(busy)return;const recover=!account&&!!token();if(recover)await refreshPollAccount();await loadList();if(recover&&account&&active)await openPoll(active.id)};$('newPoll').onclick=()=>{$('createForm').hidden=false;$('pollTitle').focus()};$('cancelCreate').onclick=()=>{$('createForm').hidden=true;$('newPoll').focus()};

@@ -8,6 +8,7 @@
   const state = { revision: -1, pages: [], details: [] };
   const personal = new Map();
   const assets = new Map();
+  const searchIndexes = new WeakMap();
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE));
     if (Number.isSafeInteger(saved?.revision) && Array.isArray(saved.pages) && Array.isArray(saved.details)) {
@@ -64,7 +65,7 @@
   const unique = list => [...new Set(list || [])].sort();
   const terms = s => String(s || '').trim().toUpperCase().split(/\s+/).filter(Boolean);
   function keyFor(q) {
-    return JSON.stringify([q.page || 1, unique(terms(q.q)), q.category || 'all', unique(q.blocked), q.ids === undefined ? null : unique(q.ids), q.locate || '', !!q.random]);
+    return JSON.stringify([q.page || 1, terms(q.q), q.category || 'all', unique(q.blocked), q.ids === undefined ? null : unique(q.ids), q.locate || '', !!q.random]);
   }
   const sensitive = q => q.ids !== undefined || q.category === '收藏' || q.blocked?.length || q.q || q.locate;
   function rememberPage(q, value) {
@@ -151,9 +152,10 @@
     const category = (q.category || 'all').trim();
     const favorites = category === '收藏';
     const blocked = favorites ? [] : unique((q.blocked || []).map(x => x.trim().toUpperCase()).filter(Boolean));
-    const wanted = unique(terms(q.q));
+    const search = m.searchVersion === 1 ? ResourceSearch.query(q.q) : null;
+    const wanted = search ? [] : unique(terms(q.q));
     const group = m.groups.indexOf(category);
-    const common = group >= 0 && !favorites && q.ids === undefined && !blocked.length && !wanted.length;
+    const common = group >= 0 && !favorites && q.ids === undefined && !blocked.length && !wanted.length && !search;
     let ranks = null;
     async function rankFor(id) {
       const part = await get('i/' + bucket(id, m.buckets));
@@ -186,14 +188,35 @@
     if (common) total = m.categoryCounts[category];
     else {
       if (category !== 'all' && !favorites) wanted.push(category.toUpperCase());
-      const [includes, excludes, selected] = await Promise.all([
+      const [includes, excludes, selected, fields] = await Promise.all([
         Promise.all(wanted.map(matching)), Promise.all(blocked.map(matching)),
-        q.ids !== undefined || favorites ? Promise.all(unique(q.ids).map(rankFor)).then(values => new Set(values)) : null
+        q.ids !== undefined || favorites ? Promise.all(unique(q.ids).map(rankFor)).then(values => new Set(values)) : null,
+        search ? get('search') : null
       ]);
-      ranks = [];
-      for (let rank = 0; rank < m.total; rank++) {
-        if ((!selected || selected.has(rank)) && includes.every(s => s.has(rank)) && !excludes.some(s => s.has(rank))) ranks.push(rank);
+      let index;
+      if(search){
+        if(!Array.isArray(fields) || fields.length!==m.total) throw Error('备用搜索资料不完整');
+        index=searchIndexes.get(fields);
+        if(!index){
+          index=fields.map(values=>{
+            if(!Array.isArray(values) || values.length!==5 || values.some(s=>typeof s!=='string')) throw Error('备用搜索字段异常');
+            const [title,originalTitle,rjCode,company,tags]=values;
+            return ResourceSearch.index({title,originalTitle,rjCode,company,tags});
+          });
+          searchIndexes.set(fields,index);
+        }
       }
+      ranks = [];
+      const scores = [];
+      for (let rank = 0; rank < m.total; rank++) {
+        if ((selected && !selected.has(rank)) || !includes.every(s => s.has(rank)) || excludes.some(s => s.has(rank))) continue;
+        if(search){
+          scores[rank]=ResourceSearch.score(index[rank],search);
+          if(!scores[rank]) continue;
+        }
+        ranks.push(rank);
+      }
+      if(search)ranks.sort((a,b)=>scores[b]-scores[a]);
       total = ranks.length;
     }
     const totalPages = Math.ceil(total/PAGE_SIZE);

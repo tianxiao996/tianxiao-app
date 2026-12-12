@@ -108,7 +108,7 @@ async function syncExistingHome(m) {
 }
 export async function generate({ bootstrap = false, refresh = false } = {}) {
   const old = await previous();
-  const check = await publicGet('list', undefined, !refresh && old?.format === SCHEMA ? old.sourceETag : '');
+  const check = await publicGet('list', undefined, !refresh && old?.format === SCHEMA && old.searchVersion === 1 ? old.sourceETag : '');
   if (check.unchanged) { await syncExistingHome(old); console.log('Public catalog is unchanged.'); return; }
   const list = check.body;
   assert.equal(list.format, 'list-v1');
@@ -120,7 +120,7 @@ export async function generate({ bootstrap = false, refresh = false } = {}) {
   const rows = bootstrap ? list.resources.map(metadata).sort((a,b) => Number(b.isPinned) - Number(a.isPinned)) : await sourcePages(list);
   assert.equal(new Set(rows.map(x => x.id)).size, rows.length);
   const page = settings(list.page);
-  const digest = hash(JSON.stringify([SCHEMA, list.siteRevision, page, rows]));
+  const digest = hash(JSON.stringify([SCHEMA, 'original-title-search-v1', list.siteRevision, page, rows]));
   if (old?.snapshot === digest) { await syncExistingHome(old); console.log('Public catalog content is unchanged.'); return; }
   const texts = rows.map(r => (r.title + ' ' + r.tags).toUpperCase());
   const stride = texts.reduce((max, t) => Math.max(max, t.length + 1), 1);
@@ -128,6 +128,8 @@ export async function generate({ bootstrap = false, refresh = false } = {}) {
   assert.equal(new Set(groups).size, groups.length);
   const categoryCounts = Object.create(null);
   const files = new Map();
+  // Fetch just the searchable public strings if a live search fails. Rank is the array offset.
+  files.set('search.json', rows.map(r => [r.title, r.originalTitle || '', r.rjCode || '', r.company || '', r.tags]));
   groups.forEach((category, group) => {
     const key = category === 'all' ? '' : category.trim().toUpperCase();
     const groupRows = rows.filter((_r, i) => texts[i].includes(key));
@@ -148,7 +150,7 @@ export async function generate({ bootstrap = false, refresh = false } = {}) {
     }
   });
   for (let i = 0; i < BUCKETS; i++) { files.set('i/' + i + '.json', ids[i]); files.set('x/' + i + '.json', chars[i]); }
-  const manifest = { format: SCHEMA, snapshot: digest, siteRevision: list.siteRevision, schemaVersion: list.schemaVersion, contractVersion: list.contractVersion,
+  const manifest = { format: SCHEMA, searchVersion:1, snapshot: digest, siteRevision: list.siteRevision, schemaVersion: list.schemaVersion, contractVersion: list.contractVersion,
     sourceETag: check.etag, page, pageSize: PAGE_SIZE, total: rows.length, categoryCounts, groups, stride, buckets: BUCKETS };
   await mkdir(root, { recursive: true });
   const tmp = await mkdtemp(join(root, '.build-'));

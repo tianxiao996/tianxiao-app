@@ -14,10 +14,11 @@ function isCurrentAvatarAccount(account){
     return account.sessionToken===(saved?.sessionToken||saved?.token);
   }catch{return false}
 }
-function chooseUserAvatar(){
+function chooseUserAvatar(pastedFile){
   if(!currentUser){openUserModal();return}
   if(!isCurrentAvatarAccount(currentUser)){avatarNotice("账号已切换，请重新打开主页");return}
   if(_isUserBanned){avatarNotice("账号被封禁，无法修改头像");return}
+  if(pastedFile instanceof File){prepareAvatar(pastedFile,currentUser);return}
   const input=document.getElementById(currentUser.isAdmin?"adminAvatarFile":"userAvatarFile");
   avatarPickerAccount=currentUser;
   input.oncancel=()=>{avatarPickerAccount=null};
@@ -25,6 +26,25 @@ function chooseUserAvatar(){
 }
 function onUserAvatarFile(input){
   const file=input.files[0],account=avatarPickerAccount;input.value="";avatarPickerAccount=null;if(!file||avatarSaving)return;
+  prepareAvatar(file,account);
+}
+document.addEventListener('paste',event=>{
+  if(!currentUser||avatarSaving||document.getElementById('avatarCropModal')?.open)return;
+  const adminDialog=document.getElementById('adminIdentityDialog');
+  const profile=document.querySelector('#userHomeModal.show #profileRoot:not([hidden])');
+  const scope=currentUser.isAdmin?adminDialog:profile;
+  if(!scope||scope.closest('[inert]'))return;
+  if(currentUser.isAdmin&&(!adminDialog.open||document.getElementById('adminAvatarButton')?.disabled))return;
+  if(document.querySelector('dialog[open]:not(#adminIdentityDialog)'))return;
+  if(!scope.contains(event.target)&&event.target!==document.body)return;
+  if(event.target.closest?.('input,textarea,[contenteditable]')||document.querySelector('#memeImageManager:not([hidden])'))return;
+  const files=ResourceImageTools.pastedImages(event);
+  if(!files.length)return;
+  event.preventDefault();
+  if(files.length!==1)return avatarNotice('头像每次只能粘贴一张图片');
+  chooseUserAvatar(files[0]);
+});
+function prepareAvatar(file,account){
   if(!isCurrentAvatarAccount(account)){avatarNotice("账号已切换，请重新选择图片");return}
   if(!["image/jpeg","image/png","image/webp"].includes(file.type)){avatarNotice("请选择 JPG、PNG 或 WebP 图片");return}
   if(file.size>10*1024*1024){avatarNotice("原图请控制在 10 MB 内");return}

@@ -239,6 +239,11 @@ window.ResourceCatalog = (() => {
   _cloudLoadDone = true;
   loadedKey = JSON.stringify({...queryFor(currentPage)});
   box.dataset.catalogSource = data.catalogSource || 'online';
+  const heading = document.querySelector('.illustration-section-label');
+  if (heading) {
+   heading.textContent = query.q ? '搜索结果 · '+data.pagination.total+' 款' : '作品一览';
+   heading.setAttribute('aria-live','polite');
+  }
   setResourceLoadState('ready','资源已加载'); $('globalLoadingOverlay').classList.remove('show');
   $('cloudProgress').style.display = 'none'; updateResourceEmptyState();
   $('resourceEmptyState').hidden = data.resources.length > 0;

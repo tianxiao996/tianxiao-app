@@ -16,5 +16,14 @@
   let detail,thumb;try{detail=await compress(file);thumb=await compress(file,{maxEdge:480,quality:.72})}catch(error){return {warning:'自动压缩未完成，保留原图：'+error.message}}
   if(detail!==file)body.append('detail',detail,'detail.webp');if(thumb!==file)body.append('thumb',thumb,'thumb.webp');return {detailBytes:detail.size,thumbBytes:thumb.size,originalBytes:file.size};
  }
- window.ResourceImageTools={compress,appendVariants};
+ function pastedImages(event){
+  const data=event.clipboardData;
+  if(!data||event.defaultPrevented)return [];
+  const files=Array.from(data.files||[]).filter(file=>file.type.startsWith('image/'));
+  if(files.length)return files;
+  return Array.from(data.items||[])
+   .filter(item=>item.kind==='file'&&item.type.startsWith('image/'))
+   .map(item=>item.getAsFile()).filter(Boolean);
+ }
+ window.ResourceImageTools={compress,appendVariants,pastedImages};
 })();

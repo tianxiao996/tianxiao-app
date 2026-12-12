@@ -57,11 +57,23 @@ function canLeave(){if(state.busy||state.uploading)return false;if(!state.dirty)
 function renderList(){
  if(!state.admin)return;
  syncControls();const saved=drafts(),entries=new Map(state.resources.filter(r=>!removedDraftIds.has(r.id)).map(r=>[r.id,{...r,published:r.published!==false}]));
- for(const [id,d]of saved){if(removedDraftIds.has(id))continue;if(state.admin.role==='contributor'&&d.baseRevision>0&&listLoaded&&!entries.has(id))continue;const cloud=entries.get(id);entries.set(id,{...(cloud||{id,revision:d.baseRevision,published:false}),copySourceId:d.copySourceId||d.baseSnapshot?.copySourceId||cloud?.copySourceId||null,title:d.metadata.title||cloud?.title||'未命名草稿',tags:d.metadata.tags||'',draft:d})}
- const query=$('resourceSearch').value.trim().toLowerCase(),filter=$('resourceFilter').value;
- const matched=[...entries.values()].filter(r=>(filter!=='mine'||(r.publisherAccountId||r.draft&&state.admin.id)===state.admin.id)&&(filter!=='drafts'||r.draft||r.cloudDraft)&&(filter!=='published'||r.published)&&(r.title+' '+r.tags+' '+r.id).toLowerCase().includes(query));
- const created=r=>r.published||r.cloudDraft?r.createdAt||0:r.draft?.createdAt||r.draft?.savedAt||0;matched.sort((a,b)=>created(b)-created(a));
- $('resourceCount').textContent='('+entries.size+')';$('draftCount').textContent='草稿 '+[...entries.values()].filter(r=>r.draft||r.cloudDraft).length;$('resourceList').replaceChildren();
+ for(const [id,d]of saved){if(removedDraftIds.has(id))continue;if(state.admin.role==='contributor'&&d.baseRevision>0&&listLoaded&&!entries.has(id))continue;const cloud=entries.get(id);entries.set(id,{...(cloud||{id,revision:d.baseRevision,published:false}),copySourceId:d.copySourceId||d.baseSnapshot?.copySourceId||cloud?.copySourceId||null,title:d.metadata.title||cloud?.title||'未命名草稿',tags:d.metadata.tags||'',originalTitle:d.metadata.originalTitle??cloud?.originalTitle,rjCode:d.metadata.rjCode??cloud?.rjCode,company:d.metadata.company??cloud?.company,draft:d})}
+ const query=ResourceSearch.query($('resourceSearch').value),filter=$('resourceFilter').value;
+ const matched=[],scores=new Map();
+ for(const row of entries.values()){
+  if(filter==='mine'&&(row.publisherAccountId||row.draft&&state.admin.id)!==state.admin.id)continue;
+  if(filter==='drafts'&&!row.draft&&!row.cloudDraft||filter==='published'&&!row.published)continue;
+  if(query){
+   const score=ResourceSearch.score(ResourceSearch.index(row,true),query);
+   if(!score)continue;
+   scores.set(row,score);
+  }
+  matched.push(row);
+ }
+ const created=r=>r.published||r.cloudDraft?r.createdAt||0:r.draft?.createdAt||r.draft?.savedAt||0;
+ matched.sort((a,b)=>(query?scores.get(b)-scores.get(a):0)||created(b)-created(a));
+ $('resourceCount').textContent='('+(query?matched.length+' / ':'')+entries.size+')';
+ $('draftCount').textContent='草稿 '+[...entries.values()].filter(r=>r.draft||r.cloudDraft).length;$('resourceList').replaceChildren();
  for(const id of selectedDrafts)if(!entries.get(id)?.draft&&!entries.get(id)?.cloudDraft)selectedDrafts.delete(id);
  function updateBatchButton(){
   $('publishSelected').textContent=selectedDrafts.size?'发布选中草稿（'+selectedDrafts.size+'）':'发布选中草稿';
@@ -235,14 +247,29 @@ function renderPresets(){
  $('presetRows').replaceChildren();presetDraft.forEach((preset,index)=>{const row=el('div','preset-row');for(const [key,label,max] of [['label','名称',80],['value','解压码',2000]]){const wrap=el('label','',label),input=el('input');input.value=preset[key];input.maxLength=max;input.addEventListener('input',()=>preset[key]=input.value);wrap.append(input);row.append(wrap)}row.append(button('删除',()=>{presetDraft.splice(index,1);renderPresets()},'danger'));$('presetRows').append(row)})
 }
 async function loadPresets(){try{const result=await request('/api/admin/link-presets');state.presets=result.presets;state.presetRevision=result.revision;presetDraft=copy(result.presets);renderPresets();if(state.id)renderLinks()}catch(error){$('presetStatus').textContent='快捷码暂不可用：'+error.message}}
-async function uploadImages(replacing=false){
- if(state.uploading||state.busy)return status('请等待当前操作完成',true);
- const picker=$(replacing?'replaceUpload':'imageUpload'),targetId=replacing?state.images[state.imageIndex]?.id:null,files=[...picker.files];picker.value='';if(!files.length)return;if(replacing&&!targetId)return;if(!replacing&&state.images.length+files.length>100)return status('每个资源最多100张图片',true);
- state.uploading=true;$('imageUpload').disabled=true;$('saveResource').disabled=true;let success=0;
- try{for(let i=0;i<files.length;i++){const file=files[i];if(!file.type.startsWith('image/'))continue;$('uploadStatus').textContent='正在上传 '+(i+1)+' / '+files.length+'：'+file.name;const body=new FormData();body.append('file',file);body.append('folder',$('imageFolder').value);const compression=await ResourceImageTools.appendVariants(body,file);if(compression.warning)status(compression.warning,true);
-   try{const result=await request('/api/admin/upload-image',{method:'POST',body});if(!safeUrl(result.url||''))throw Error('上传未返回有效图片地址');if(result.warning)status(result.warning,true);if(replacing){const target=state.images.find(image=>image.id===targetId);if(!target)throw Error('待更换图片已移除');target.url=result.url;target.displayUrl=result.optimized?.detail||''}else{state.images.push({id:makeId('img_'),url:result.url,displayUrl:result.optimized?.detail||''});state.imageIndex=state.images.length-1}success++;changed();renderImages()}catch(error){status('图片 '+file.name+' 上传失败：'+error.message,true)}
+document.addEventListener('paste',event=>{
+ if(activeEditorTab!=='pictures'||!state.admin||!state.id||$('workspace').hidden||$('editor').hidden||$('pictures').hidden)return;
+ if(document.querySelector('dialog[open]')||event.target.closest?.('aside, #resourceBrowser'))return;
+ if(event.target.closest?.('input,textarea,[contenteditable]')&&event.clipboardData?.getData('text/plain'))return;
+ const files=ResourceImageTools.pastedImages(event);
+ if(!files.length)return;
+ event.preventDefault();
+ uploadImages(false,files);
+});
+async function uploadImages(replacing=false,pastedFiles=null){
+ if(state.uploading||state.busy||loadingId||!state.id)return status('请等待当前操作完成',true);
+ const picker=$(replacing?'replaceUpload':'imageUpload'),targetId=replacing?state.images[state.imageIndex]?.id:null;
+ const files=pastedFiles||Array.from(picker.files);
+ if(!pastedFiles)picker.value='';
+ if(!files.length||replacing&&!targetId)return;
+ if(!replacing&&state.images.length+files.length>100)return status('每个资源最多100张图片',true);
+ const folder=$('imageFolder').value,resourceId=state.id;
+ state.uploading=true;$('imageUpload').disabled=true;syncControls();let success=0;
+ try{for(let i=0;i<files.length;i++){const file=files[i];if(!file.type.startsWith('image/'))continue;$('uploadStatus').textContent='正在上传 '+(i+1)+' / '+files.length+'：'+file.name;const body=new FormData();body.append('file',file);body.append('folder',folder);const compression=await ResourceImageTools.appendVariants(body,file);if(compression.warning)status(compression.warning,true);
+   if(state.id!==resourceId)return;
+   try{const result=await request('/api/admin/upload-image',{method:'POST',body});if(state.id!==resourceId)return;if(!safeUrl(result.url||''))throw Error('上传未返回有效图片地址');if(result.warning)status(result.warning,true);if(replacing){const target=state.images.find(image=>image.id===targetId);if(!target)throw Error('待更换图片已移除');target.url=result.url;target.displayUrl=result.optimized?.detail||''}else{state.images.push({id:makeId('img_'),url:result.url,displayUrl:result.optimized?.detail||''});state.imageIndex=state.images.length-1}success++;changed();renderImages()}catch(error){status('图片 '+file.name+' 上传失败：'+error.message,true)}
   }$('uploadStatus').textContent='已上传 '+success+' / '+files.length+' 张，保存资源后才会使用这些图片。';
- }finally{state.uploading=false;$('imageUpload').disabled=false;$('saveResource').disabled=state.busy;renderImages()}
+ }finally{state.uploading=false;$('imageUpload').disabled=false;syncControls();renderImages()}
 }
 async function postResource(body){
  const result=await request('/api/admin/resource',{method:'POST',body:JSON.stringify(body)});
@@ -250,7 +277,7 @@ async function postResource(body){
  return result;
 }
 function rememberPublished(resource){
-  const summary={id:resource.id,publisherAccountId:resource.publisherAccountId,title:resource.metadata.title,tags:resource.metadata.tags,revision:resource.revision,createdAt:resource.createdAt||0,published:resource.published,copySourceId:resource.copySourceId||null},index=state.resources.findIndex(r=>r.id===summary.id);listChanges.set(summary.id,summary);if(index>=0)state.resources[index]=summary;else state.resources.unshift(summary);renderList();
+  const summary={id:resource.id,publisherAccountId:resource.publisherAccountId,title:resource.metadata.title,tags:resource.metadata.tags,originalTitle:resource.metadata.originalTitle,rjCode:resource.metadata.rjCode,company:resource.metadata.company,revision:resource.revision,createdAt:resource.createdAt||0,published:resource.published,copySourceId:resource.copySourceId||null},index=state.resources.findIndex(r=>r.id===summary.id);listChanges.set(summary.id,summary);if(index>=0)state.resources[index]=summary;else state.resources.unshift(summary);renderList();
 }
 async function publishSelected(){
  if(state.busy||state.uploading||loadingId||!selectedDrafts.size||!canLeave())return;
@@ -382,7 +409,7 @@ async function copyResource(){
   const r=result.resource;if(result.contractVersion!==1||!r||r.id===source.id||r.metadata?.id!==r.id||(!r.published&&(!result.draftOnly||r.revision!==0||r.records?.length!==0||r.copySourceId!==source.id)))throw Error('复制响应无效，请保留当前页面后重试');
   ++navigation;clearTimeout(draftTimer);resourceCache.set(r.id,copy(r));
   if(r.published){
-   const summary={id:r.id,publisherAccountId:r.publisherAccountId,title:r.metadata.title,tags:r.metadata.tags,revision:r.revision,createdAt:r.createdAt||0,published:true,copySourceId:r.copySourceId||source.id};listChanges.set(r.id,summary);state.resources=[summary,...state.resources.filter(x=>x.id!==r.id)];
+   const summary={id:r.id,publisherAccountId:r.publisherAccountId,title:r.metadata.title,tags:r.metadata.tags,originalTitle:r.metadata.originalTitle,rjCode:r.metadata.rjCode,company:r.metadata.company,revision:r.revision,createdAt:r.createdAt||0,published:true,copySourceId:r.copySourceId||source.id};listChanges.set(r.id,summary);state.resources=[summary,...state.resources.filter(x=>x.id!==r.id)];
   }
   showResource(r);
   if(!r.published){state.dirty=true;state.draftPending=true;if(!persistDraft(true))throw Error('复制草稿未能写入本机，请保留当前表单并导出草稿')}
