@@ -193,7 +193,8 @@ window.ResourceCatalog = (() => {
   return query;
  }
  function saveBrowse(page,category,q,top) {
-  if (history.state?.page || history.state?.resourceEditorHost) return;
+  // An overlay may own the history entry. Still allow clearing a previous search.
+  if ((history.state?.page || history.state?.resourceEditorHost) && (q || !history.state?.resourceBrowse?.q)) return;
   try {
    history.replaceState({...history.state,resourceBrowse:{page,category,q,top}},'');
   } catch (_) {}
@@ -423,11 +424,28 @@ window.ResourceCatalog = (() => {
   if (!sessionStorage.getItem('ADMIN_TOKEN')) {
    try { favorites = new Set(strings(JSON.parse(localStorage.getItem(FAV_KEY)||'[]'),validId)); } catch (_) { favorites = new Set(); }
   }
-  const state = history.state?.resourceBrowse;
-  if (object(state) && nat(state.page) && state.page > 0 && typeof state.category === 'string' && typeof state.q === 'string') {
-   currentPage = state.page; currentCat = state.category; submittedResourceSearch = state.q; $('search').value = state.q; renderNav();
+  // A document reload doesn't reopen a detail panel. Don't keep a stale
+  // detail marker from an old tab that would block future position updates.
+  if (history.state?.page === 'cardDetail' && !$('cardDetailPage')?.getClientRects().length) {
+   const next = {...history.state};
+   delete next.page;
+   try { history.replaceState(next,''); } catch (_) {}
   }
-  return start(queryFor(currentPage),{top:nat(state?.top) ? state.top : 0});
+  const state = history.state?.resourceBrowse;
+  let top = 0;
+  if (object(state) && nat(state.page) && state.page > 0 && typeof state.category === 'string' && typeof state.q === 'string') {
+   // Only Back/Forward should resurrect a search in a new document. Refresh
+   // starts at the top of the same category, before reading cache or network.
+   const restoreSearch = performance.getEntriesByType?.('navigation')?.[0]?.type === 'back_forward';
+   const reset = state.q !== '' && !restoreSearch;
+   currentCat = state.category;
+   currentPage = reset ? 1 : state.page;
+   submittedResourceSearch = reset ? '' : state.q;
+   top = !reset && nat(state.top) ? state.top : 0;
+   renderNav();
+  }
+  $('search').value = submittedResourceSearch;
+  return start(queryFor(currentPage),{top});
  }
  function focusSelection(data) {
   if (!data?.selectedId) return;
