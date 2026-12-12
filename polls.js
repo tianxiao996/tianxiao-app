@@ -40,8 +40,9 @@ function message(text,error=false){
  }
 }
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
-async function api(path,options={}){
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000),auth=token();
+async function api(path,options={},prep=null){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),prep?9000:45000),auth=token();
+ if(prep)prep.controller=controller;
  try{const r=await fetch(API+path,{...options,signal:controller.signal,cache:'no-store',headers:{...(auth?{Authorization:'Bearer '+auth}:{}),...(!(options.body instanceof FormData)?{'Content-Type':'application/json'}:{}),...options.headers}}),j=await r.json();if(auth!==token())throw Error('账号已切换，请刷新页面');if(!r.ok||j.success===false)throw Object.assign(Error(j.error||'请求失败'),{status:r.status,reset:j.reset===true});return j}catch(e){if(e.name==='AbortError')throw Error('连接超时，请刷新核对后重试');throw e}finally{clearTimeout(timer)}
 }
 function localDate(value){if(!value)return '';const d=new Date(value);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
@@ -192,6 +193,13 @@ function renderBallot(p,find){
   if(!p.rules.allowChange&&p.myVotes.length)return '本活动不允许改投，你的选票已记录。';
   return '已选 '+selected.size+' 款 · '+(single?'请选择一款':'须选 '+p.rules.minChoices+'–'+p.rules.maxChoices+' 款');
  };
+ function warmVote(){
+  const auth=token();
+  if(!auth||locked()||busy)return;
+  window.CaptchaPreparation?.warm('poll',p.id,auth,
+   item=>api('/api/polls/vote-challenge',{method:'POST',body:JSON.stringify({pollId:p.id})},item),
+   ()=>active===p&&!locked()&&token()===auth&&(candidateId!=null||selected.size>0&&!identical()));
+ }
  function choose(id,checked){
   if(busy||locked())return false;
   if(checked){
@@ -201,6 +209,7 @@ function renderBallot(p,find){
    }
    selected.add(id);
   }else selected.delete(id);
+  if(selected.size&&!identical())warmVote();
   message('');update();return true;
  }
  function submitVotes(){
@@ -238,6 +247,7 @@ function renderBallot(p,find){
   if(detailWithdraw)detailWithdraw.hidden=!canWithdraw();
  }
  function detail(entry){
+  if(single)warmVote();
   const content=$('candidateDetailTemplate').content.cloneNode(true),part=s=>content.querySelector(s);
   part('#candidateTitle').textContent=entry.title;
   part('.return-candidates').onclick=returnToCandidates;
@@ -302,6 +312,7 @@ function renderBallot(p,find){
  return {buttons,detail,update,expired};
 }
 function render(){
+ window.CaptchaPreparation?.discard("poll");
  clearPreviews();clearInterval(deadlineTimer);const p=active,fragment=$('detailTemplate').content.cloneNode(true),find=s=>fragment.querySelector(s),myEntry=p.entries.find(e=>e.mine);
  find('.poll-heading').dataset.phase=p.status;find('.entry-count').textContent=String(p.entries.length);
  find('.title').textContent=p.title;find('.phase').textContent=PHASE[p.status];find('.description').textContent=p.description;
@@ -375,19 +386,19 @@ function askForVote(pollId,entryIds,revision){
   voteSession=session;
   voteCancel.disabled=false;voteRetry.disabled=false;
   voteDialog.showModal();
-  nextVoteQuestion(session);
+  nextVoteQuestion(session,true);
  });
 }
 function finishVote(session,outcome,error){
  if(session!==voteSession)return;
- clearTimeout(session.timer);
+ clearTimeout(session.timer);session.controller?.abort();
  voteSession=null;
  voteDialog.close();
  voteGrid.replaceChildren();
  if(error)session.reject(error);else session.resolve(outcome);
 }
 function lockVotePictures(){for(const b of voteGrid.children)b.disabled=true}
-async function nextVoteQuestion(session){
+async function nextVoteQuestion(session,initial=false){
  if(session!==voteSession||session.sending)return;
  const turn=++session.turn;
  const current=()=>session===voteSession&&session.turn===turn;
@@ -396,17 +407,24 @@ async function nextVoteQuestion(session){
  votePrompt.textContent='正在读取题目…';voteHint.textContent='';
  try{
   if(session.auth!==token())throw Error('账号已切换，请取消后重新投票');
-  const q=await api('/api/polls/vote-challenge',{method:'POST',body:JSON.stringify({pollId:session.pollId})});
+  const prepared=initial?await window.CaptchaPreparation?.take('poll',session.pollId,session.auth,session):null;
+  if(!current())return;
+  if(session.auth!==token())throw Error('账号已切换，请重新投票');
+  const q=prepared?.data||await api('/api/polls/vote-challenge',{method:'POST',body:JSON.stringify({pollId:session.pollId})});
   if(!current())return;
   if(!q.success||q.required!==1||q.stage!==1||typeof q.id!=='string'||typeof q.question!=='string'||!Array.isArray(q.images)||q.images.length!==4||!Number.isFinite(q.expiresAt)||!Number.isFinite(q.serverNow))throw Error('题目读取失败，请换一题');
-  const lifetime=Math.max(0,Math.min(60000,q.expiresAt-q.serverNow));
+  const lifetime=prepared?.remaining??Math.max(0,Math.min(60000,q.expiresAt-q.serverNow));
   let loaded=0,unavailable=false;
   const disable=(text)=>{unavailable=true;lockVotePictures();voteHint.textContent=text};
-  session.timer=setTimeout(()=>{if(current()&&!session.sending)disable('题目已过期，请换一题。')},lifetime);
+  session.timer=setTimeout(()=>{
+   if(!current()||session.sending)return;
+   disable('题目已过期，请换一题。');
+   if(!session.renewed&&!document.hidden){session.renewed=true;nextVoteQuestion(session)}
+  },lifetime);
   votePrompt.textContent=q.question;voteHint.textContent='正在加载图片…';
   q.images.forEach((url,i)=>{
    if(url!=='/api/meme-captcha/image?id='+q.id+'&slot='+i)throw Error('题目读取失败，请换一题');
-   const button=node('button'),img=node('img');
+   const button=node('button'),img=prepared?.images[i]||node('img');
    button.type='button';button.disabled=true;button.setAttribute('aria-label','选择第'+(i+1)+'张图');img.alt='候选图片 '+(i+1);img.draggable=false;
    img.onload=()=>{if(!current()||unavailable)return;if(++loaded===4){for(const b of voteGrid.children)b.disabled=false;voteHint.textContent='选对图片即提交本次选票。'}};
    img.onerror=()=>{if(current())disable('图片未能加载，请换一题。')};
@@ -426,7 +444,8 @@ async function nextVoteQuestion(session){
      voteHint.textContent=e.message;voteRetry.focus();
     }
    };
-   button.append(img);voteGrid.append(button);img.src=API+url;
+   if(prepared)window.CaptchaPreparation.attach(img,button,voteGrid,url);
+   else{button.append(img);voteGrid.append(button);img.src=API+url}
   });
  }catch(e){
   if(current()){clearTimeout(session.timer);voteGrid.replaceChildren();votePrompt.textContent='暂时无法验证';voteHint.textContent=e.message}

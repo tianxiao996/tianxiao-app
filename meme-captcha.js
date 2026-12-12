@@ -2,6 +2,110 @@
  'use strict';
  let current = null, previousFocus = null;
  const base = 'https://api.tian-xiao.com';
+ // At most one unsubmitted challenge per document. Keep the actual Image nodes:
+ // the image endpoint is private/no-store, so assigning their URLs twice refetches them.
+ let pending=null, inputDelay=0;
+ const reserve=20000;
+ function discard(kind){
+  if(!pending || kind && pending.kind!==kind)return;
+  const old=pending;pending=null;
+  clearTimeout(old.timer);old.controller?.abort();
+  for(const img of old.images||[])img.removeAttribute('src');
+ }
+ function lifetime(data){
+  return Math.max(0,Math.min(60000,data.expiresAt-(Number.isFinite(data.serverNow)?data.serverNow:Date.now())));
+ }
+ function left(item){
+  return item.ttl-Math.max(0,performance.now()-item.start,Date.now()-item.wall);
+ }
+ function warm(kind,subject,owner,request,relevant,second=false){
+  if(current||document.hidden||navigator.onLine===false||navigator.connection?.saveData||!relevant())return;
+  if(pending?.kind===kind&&pending.subject===subject&&pending.owner===owner){
+   pending.relevant=relevant;
+   return;
+  }
+  discard();
+  const item={kind,subject,owner,relevant,start:performance.now(),wall:Date.now()};
+  pending=item;
+  item.promise=(async()=>{
+   try{
+    const data=await request(item);
+    if(pending!==item&&!item.claimed)return;
+    if(data?.stage!==1||data.required!==(kind==='poll'?1:2)||typeof data.id!=='string'||!data.id||
+       !Number.isFinite(data.expiresAt)||!Array.isArray(data.images)||data.images.length!==4||
+       data.images.some((path,i)=>path!=='/api/meme-captcha/image?id='+data.id+'&slot='+i))throw Error('题目数据无效，请重试');
+    item.ttl=lifetime(data);
+    if(left(item)<=reserve){if(pending===item)discard();return}
+    item.data=data;
+    item.images=data.images.map(path=>{
+     const img=new Image();
+     img.crossOrigin='anonymous';img.decoding='async';img.draggable=false;
+     img.onerror=()=>{if(pending===item)discard()};
+     img.src=base+path;
+     img.decode?.().catch(()=>{});
+     return img;
+    });
+    if(pending===item)item.timer=setTimeout(()=>{
+     if(pending!==item)return;
+     discard();
+     // Only one automatic renewal while the original control is still in use.
+     if(!second)warm(kind,subject,owner,request,item.relevant,true);
+    },left(item)-reserve);
+   }catch(error){
+    item.error=error;
+    if(pending===item)discard();
+   }
+  })();
+ }
+ function take(kind,subject,owner,session){
+  const item=pending;
+  if(!item||item.kind!==kind||item.subject!==subject||item.owner!==owner){discard();return null}
+  pending=null;clearTimeout(item.timer);
+  item.claimed=true;session.controller=item.controller;
+  return item.promise.then(()=>{
+   if(item.error)throw item.error;
+   if(!item.data||left(item)<=reserve)return null;
+   return {data:item.data,images:item.images,remaining:left(item)};
+  });
+ }
+ function attach(img,button,grid,path){
+  const ready=img.onload, failed=img.onerror;
+  let settled=false;
+  function settle(callback){
+   if(settled)return;
+   settled=true;img.onload=img.onerror=null;callback();
+  }
+  img.onload=()=>settle(ready);img.onerror=()=>settle(failed);
+  button.append(img);grid.append(button);
+  if(!img.hasAttribute('src'))img.src=base+path;
+  else if(img.complete)settle(img.naturalWidth?ready:failed);
+ }
+ window.CaptchaPreparation={warm,take,discard,attach};
+ window.addEventListener('pagehide',()=>{clearTimeout(inputDelay);discard()});
+ function prepare(kind,subject,relevant){
+  warm(kind,subject,'',item=>jsonRequest('/api/meme-captcha/new',{purpose:kind,subject},item,9000),relevant);
+ }
+ window.prepareDownloadCaptcha=(id,panel)=>{
+  if(id&&panel)prepare('download',id,()=>panel.isConnected&&!panel.hidden&&!!panel.getClientRects().length);
+ };
+ function watchEmail(id,buttonId){
+  const field=document.getElementById(id),button=document.getElementById(buttonId);
+  if(!field||!button)return;
+  const value=()=>field.value.trim().toLowerCase();
+  const schedule=()=>{
+   clearTimeout(inputDelay);
+   const email=value();
+   if(pending?.kind==='email-code'&&pending.subject!==email)discard('email-code');
+   if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return;
+   if(id==='regEmailInput'&&!window.isQQRegistrationEmail?.(email))return;
+   inputDelay=setTimeout(()=>prepare('email-code',email,()=>value()===email&&!button.disabled&&
+    document.getElementById('userModal')?.classList.contains('show')&&!!field.getClientRects().length),650);
+  };
+  field.addEventListener('input',schedule);
+  field.addEventListener('focus',schedule);
+ }
+ watchEmail('regEmailInput','regSendCodeBtn');
+ watchEmail('emailLoginInput','sendCodeBtn');
  function cancelled() { return Object.assign(new Error('取消'), { code: 'CANCELLED' }); }
  function init() {
   if (document.getElementById('memeCaptchaModal')) return;
@@ -76,14 +180,18 @@
    throw e;
   } finally { clearTimeout(timer); }
  }
- async function load(session) {
+ async function load(session,initial=false) {
   const generation = ++session.generation; session.controller?.abort(); clearTimers(session); session.id = null; session.busy = false;
   const grid = document.getElementById('memeCaptchaGrid'), refresh = document.getElementById('memeCaptchaRefresh'), retry = document.getElementById('memeCaptchaRetry');
   gridBusy(true); expiry(''); grid.replaceChildren(); document.getElementById('memeCaptchaQuestion').textContent = '正在加载题目…'; message(''); retry.hidden = true; refresh.disabled = true;
   try {
    const fetchQuestion = timeout => jsonRequest('/api/meme-captcha/new', { purpose:session.purpose, subject:session.subject }, session, timeout);
-   let data;
-   try { data = await fetchQuestion(10000); }
+   let data,prepared;
+   try {
+    if(initial)prepared=await take(session.purpose,session.subject,'',session);
+    if(!active(session,generation))return;
+    data=prepared?.data||await fetchQuestion(10000);
+   }
    catch (e) {
     if (!active(session,generation)) return;
     if (navigator.onLine === false || e.code || (!e.transport && ![502,503,504].includes(e.status))) throw e;
@@ -93,34 +201,45 @@
     data = await fetchQuestion(7000);
    }
    if (!active(session, generation)) return;
-   showChallenge(session,data);
+   showChallenge(session,data,prepared);
   } catch (e) {
    if (active(session, generation)) { if(e.code==='DOWNLOAD_TURNSTILE_REQUIRED'){close(e);return;} if (e.cooldownSeconds) { showCooldown(session, e.cooldownSeconds); return; } clearTimeout(session.imageTimer); clearTimeout(session.questionTimer); expiry(''); gridBusy(false); disableGrid(); document.getElementById('memeCaptchaQuestion').textContent = '题目加载失败'; message(e.transport ? e.message+'，请检查网络后点击「重试加载」。' : e.message); retry.hidden = false; }
   } finally { if (active(session, generation)) refresh.disabled = false; }
  }
- function showChallenge(session,data){
+ function showChallenge(session,data,prepared){
   if(!data||data.required!==2||![1,2].includes(data.stage)||!data.id||!Array.isArray(data.images)||data.images.length!==4||!Number.isFinite(data.expiresAt)||data.images.some(u=>typeof u!=='string'||!u.startsWith('/api/meme-captcha/image?')))throw Error('题目数据无效，请重试');
   const generation=++session.generation;clearTimers(session);session.busy=false;const grid=document.getElementById('memeCaptchaGrid'),retry=document.getElementById('memeCaptchaRetry');grid.replaceChildren();gridBusy(true);retry.hidden=true;document.getElementById('memeCaptchaRefresh').disabled=false;
-   if (data.required!==2 || ![1,2].includes(data.stage) || !data.id || !Array.isArray(data.images) || data.images.length !== 4 || !Number.isFinite(data.expiresAt)) throw Error('题目数据无效，请重试');
-   const remaining=Math.max(0,Math.min(60000,data.expiresAt-(Number.isFinite(data.serverNow)?data.serverNow:Date.now())));const candidate=performance.now()+remaining;session.displayDeadline=data.stage===1?candidate:Math.min(session.displayDeadline??candidate,candidate);const deadline=session.displayDeadline;
+   const remaining=prepared?.remaining??lifetime(data);const candidate=performance.now()+remaining;session.displayDeadline=data.stage===1?candidate:Math.min(session.displayDeadline??candidate,candidate);const deadline=session.displayDeadline;
    session.id = data.id; document.getElementById('memeCaptchaQuestion').textContent = data.question+'（第 '+data.stage+'/2 题）';
    let loaded = 0, failed = false; message('正在加载图片…');
    const loadedTimer = session.imageTimer = setTimeout(() => { if (active(session, generation) && loaded < 4) { failed = true; gridBusy(false); disableGrid(); message('图片加载较慢，请重试或换一题'); retry.hidden = false; } }, 60000);
    for (let i = 0; i < 4; i++) {
     if (typeof data.images[i] !== 'string' || !data.images[i].startsWith('/api/meme-captcha/image?')) throw Error('图片地址无效');
     const button = document.createElement('button'); button.type = 'button'; button.disabled = true; button.setAttribute('aria-label', '选择第' + (i + 1) + '张图片');
-    const img = document.createElement('img'); img.crossOrigin = 'anonymous'; img.alt = '候选图片' + (i + 1); img.draggable = false;
+    const img = prepared?.images[i] || document.createElement('img'); if(!prepared)img.crossOrigin = 'anonymous'; img.alt = '候选图片' + (i + 1); img.draggable = false;
     img.onload = () => { if (!active(session, generation)) return; loaded++; if (loaded === 4 && !failed) { clearTimeout(loadedTimer); gridBusy(false); [...grid.children].forEach(b => { b.disabled = false; }); message(data.stage===2?'已连续答对1题，请完成第2题':'请连续答对两题'); } };
     img.onerror = () => { if (active(session, generation)) { failed = true; clearTimeout(loadedTimer); gridBusy(false); disableGrid(); message('有图片加载失败，请重试或换一题'); retry.hidden = false; } };
     button.onclick = () => submit(session, generation, i, button);
-    button.appendChild(img); grid.appendChild(button); img.src = base + data.images[i];
+    attach(img,button,grid,data.images[i]);
    }
-   session.expiryTimer = setTimeout(() => { if (active(session, generation)) { failed = true; clearTimeout(loadedTimer); clearTimeout(session.questionTimer); session.refreshExpiry = null; expiry('已过期'); gridBusy(false); disableGrid(); message('题目已过期，请换一题'); retry.hidden = false; } }, Math.max(0, deadline - performance.now()));
+   const expire=()=>{
+    if(!active(session,generation)||session.busy)return;
+    failed=true;gridBusy(false);disableGrid();expiry('已过期');
+    clearTimeout(session.imageTimer);clearTimeout(session.questionTimer);
+    if(document.hidden)return;
+    session.refreshExpiry=null;
+    if(!session.renewed){
+     session.renewed=true;
+     load(session);
+    }else{message('题目已过期，请换一题');retry.hidden=false}
+   };
+   session.expiryTimer=setTimeout(expire,Math.max(0,deadline-performance.now()));
    session.refreshExpiry = () => {
     if (!active(session, generation) || session.busy) return;
     clearTimeout(session.questionTimer);
     const left = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
-    expiry(left ? '剩余 ' + left + ' 秒' : '已过期');
+    if(!left){expire();return}
+    expiry('剩余 ' + left + ' 秒');
     if (left) session.questionTimer = setTimeout(session.refreshExpiry, Math.min(1000, deadline - performance.now()));
    };
    session.refreshExpiry();
@@ -148,7 +267,7 @@
   return new Promise((resolve, reject) => {
    const session = { purpose, subject, resolve, reject, generation: 0 }; current = session;
    document.getElementById('memeCaptchaModal').hidden = false;
-   document.querySelector('#memeCaptchaModal .meme-captcha-close').focus(); load(session);
+   document.querySelector('#memeCaptchaModal .meme-captcha-close').focus(); load(session,true);
   });
  };
 })();

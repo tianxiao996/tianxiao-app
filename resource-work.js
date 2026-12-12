@@ -81,6 +81,9 @@ function mountDetailTabs(body,card){
   if(scrolled)body.scrollTop+=area.getBoundingClientRect().top-body.getBoundingClientRect().top-8;
   if(tabs[index].id==='detail-tab-comments')window.initCommentFold?.();
   if(tabs[index].id==='detail-tab-saves')showSaves(panels[index]);
+  if(tabs[index].id==='detail-tab-links'){
+   if(root.canPrepareDownload?.(card))root.prepareDownloadCaptcha?.(card.dataset.cardId,panels[index]);
+  }else root.CaptchaPreparation?.discard('download');
  }
  function showSaves(panel){
   if(root.GameSaveSection){
