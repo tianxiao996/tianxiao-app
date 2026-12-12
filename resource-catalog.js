@@ -192,12 +192,21 @@ window.ResourceCatalog = (() => {
   else { const blocked = getBlockedTags(); if (blocked.length) query.blocked = blocked; }
   return query;
  }
- function savePosition() {
-  if (!ready || !loadedKey || !$('catalogPageLoading').hidden || history.state?.page || history.state?.resourceEditorHost) return;
+ function saveBrowse(page,category,q,top) {
+  if (history.state?.page || history.state?.resourceEditorHost) return;
   try {
-   const query = JSON.parse(loadedKey);
-   history.replaceState({...history.state,resourceBrowse:{page:currentPage,category:query.category,q:query.q,top:$('mainScroll').scrollTop}},'');
+   history.replaceState({...history.state,resourceBrowse:{page,category,q,top}},'');
   } catch (_) {}
+ }
+ function savePosition() {
+  if (!ready || !loadedKey || !$('catalogPageLoading').hidden) return;
+  const query = JSON.parse(loadedKey);
+  saveBrowse(currentPage,query.category,query.q,$('mainScroll').scrollTop);
+ }
+ function clearEmptySearch(event) {
+  if (event.isComposing || !submittedResourceSearch || $('search').value.trim()) return;
+  submittedResourceSearch='';
+  go(1);
  }
  function setSettings(data) {
   const settings = data.page;
@@ -259,6 +268,16 @@ window.ResourceCatalog = (() => {
   const key = JSON.stringify(query);
   if (inFlight?.key === key && !options.force) return inFlight.promise;
   inFlight?.controller.abort();
+  if (!query.q && (lastQuery?.q || history.state?.resourceBrowse?.q)) {
+   // A reload can fire pagehide before the unfiltered page arrives.
+   loadedKey='';
+   currentPage=1;
+   saveBrowse(1,query.category,'',0);
+   $('box').replaceChildren();
+   $('pagination').replaceChildren();
+   const heading=document.querySelector('.illustration-section-label');
+   if (heading) heading.textContent='作品一览';
+  }
   const controller = new AbortController();
   const started=performance.now();
   let firstReady;
@@ -400,6 +419,7 @@ window.ResourceCatalog = (() => {
  function boot() {
   if (ready) return reload();
   ready = true;
+  for (const event of ['input','search','compositionend']) $('search').addEventListener(event,clearEmptySearch);
   if (!sessionStorage.getItem('ADMIN_TOKEN')) {
    try { favorites = new Set(strings(JSON.parse(localStorage.getItem(FAV_KEY)||'[]'),validId)); } catch (_) { favorites = new Set(); }
   }
