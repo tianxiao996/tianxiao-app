@@ -1,0 +1,77 @@
+/* Local palette for personal profiles and the message center only. */
+html:root body.illustration-ui :is(#userHomeModal,#adminIdentityDialog,#mailPanel,#mailDetailModal) {
+ --base:#f5f7fd;--paper:#fff;--frost:#ffffffed;--tint:#edf1fe;--lower:#f6f8fd;
+ --ink:#25334e;--sub:#61708b;--faint:#75819b;--accent:#5169dc;--cta:#526ce4;
+ --hair:#e2e7f3;--float:0 6px 22px rgba(37,56,104,.06);--deep:0 18px 60px #15234920;
+ --violet:#8954ba;--lilac:#f4ecff;--tropical:#127e81;--lagoon:#def6f3;
+ --type:"Microsoft YaHei UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+}
+html:root[data-theme=dark] body.illustration-ui :is(#userHomeModal,#adminIdentityDialog,#mailPanel,#mailDetailModal){
+ color-scheme:dark;--base:#121927;--paper:#1f2a3f;--frost:#1c263aed;--tint:#303e63;--lower:#27344b;
+ --ink:#ecf1ff;--sub:#b1bdd7;--faint:#a8b5d1;--accent:#a9bcff;--cta:#607cec;
+ --hair:#334360;--float:0 7px 22px #050c2225;--deep:0 18px 64px #030c275c;
+ --violet:#d8b7fb;--lilac:#403553;--tropical:#8ee1da;--lagoon:#1f434d;
+}
+html:root body.illustration-ui :is(#userHomeModal,#adminIdentityDialog,#mailPanel,#mailDetailModal) {
+ --text:var(--ink)!important;--muted:var(--sub)!important;--rule:var(--hair)!important;
+ --bg:var(--base)!important;--card:var(--paper)!important;--surface:var(--paper)!important;
+ --soft:var(--lower)!important;--primary:var(--accent)!important;--button:var(--cta)!important;--button-text:#fff!important;
+ --border:var(--hair)!important;--font-crayon:var(--type)!important;
+ font-family:var(--type);color:var(--ink);
+}
+
+/* Profile and mailbox */
+html:root body.illustration-ui #userHomeModal{background:var(--base)!important}
+html:root body.illustration-ui #userHomeModal .home-topbar{background:var(--frost)!important;border-bottom:1px solid var(--hair)!important}
+html:root body.illustration-ui #userHomeModal .profile-scroll{max-width:1060px}
+html:root body.illustration-ui #userHomeModal .profile-card{border:1px solid var(--hair)!important;border-radius:19px!important;box-shadow:var(--float)!important;background:var(--paper)!important}
+html:root body.illustration-ui #userHomeModal .profile-card-heading h2{font:700 17px/1.5 var(--type)!important}
+html:root body.illustration-ui #userHomeModal .profile-card-heading h2:before{width:4px;height:17px;background:var(--accent)}
+
+html:root body.illustration-ui #userHomeModal.show .profile-identity,html:root body.illustration-ui #adminIdentityDialog[open] .identity-profile{background:linear-gradient(105deg,var(--tint),var(--paper))!important;isolation:isolate;position:relative;overflow:hidden}
+html:root body.illustration-ui #userHomeModal.show .profile-identity:before,html:root body.illustration-ui #adminIdentityDialog[open] .identity-profile:before{display:block!important;position:absolute!important;inset:0 0 0 35%!important;z-index:-1;content:'';background:url(assets/wallpaper-desktop-blue.webp) right 32%/cover no-repeat!important;opacity:.95!important;mask-image:linear-gradient(90deg,transparent,black 68%)!important;-webkit-mask-image:linear-gradient(90deg,transparent,black 68%)!important}
+html:root[data-theme=dark] body.illustration-ui #userHomeModal.show .profile-identity:before,html:root[data-theme=dark] body.illustration-ui #adminIdentityDialog[open] .identity-profile:before{background-image:url(images/rainy-store-night-v2.webp)!important;background-position:75% 61%!important}
+html:root body.illustration-ui #userHomeModal .profile-identity #homeUsername{font:750 28px/1.5 var(--type)!important}
+html:root body.illustration-ui #userHomeModal .profile-identity .profile-avatar-action{color:var(--ink)!important;background:var(--frost)!important;backdrop-filter:blur(10px)}
+html:root body.illustration-ui #userHomeModal #homeLevelBadge{background:var(--paper)!important;color:var(--accent)!important;border:none!important}
+html:root body.illustration-ui #userHomeModal :is(.profile-button,.profile-account input){border-radius:11px!important;border:1px solid var(--hair)!important;padding:10px 15px!important;line-height:1.45!important;font-size:14px!important;background:var(--lower)!important;color:var(--ink)!important}
+html:root body.illustration-ui #userHomeModal .profile-library .profile-button{background:var(--tint)!important;color:var(--accent)!important;min-height:85px;gap:9px;border:none!important;font:600 14px/1.4 var(--type)!important}
+html:root body.illustration-ui #userHomeModal .profile-library .profile-button:nth-child(2){background:var(--lagoon)!important;color:var(--tropical)!important}
+html:root body.illustration-ui #userHomeModal .profile-library .profile-button:nth-child(3){background:var(--lilac)!important;color:var(--violet)!important}
+html:root body.illustration-ui #userHomeModal .profile-library svg{width:25px;height:25px}
+html:root body.illustration-ui #userHomeModal .profile-balance{color:var(--ink);font:750 34px/1.4 var(--type);font-variant-numeric:tabular-nums}
+html:root body.illustration-ui #userHomeModal .profile-primary{background:var(--cta)!important;color:white!important;border-color:var(--cta)!important}
+html:root body.illustration-ui #userHomeModal #homeExpProgress{background:linear-gradient(90deg,#6686f4,#9b83ed)!important}
+html:root body.illustration-ui #adminIdentityDialog{--id-bg:var(--base);--id-border:var(--hair);--id-card:var(--paper);--id-muted:var(--sub);--id-text:var(--ink);--id-line:var(--hair);--id-wash:var(--tint);--id-blue:var(--accent)}
+html:root body.illustration-ui :is(#mailPanel,#mailDetailModal){
+ --message-surface:var(--lower)!important;--message-card:var(--paper)!important;--message-text:var(--ink)!important;
+ --message-muted:var(--sub)!important;--message-accent:var(--accent)!important;--message-tint:var(--tint)!important;
+ --message-quote:var(--lower)!important;--message-border:var(--hair)!important;--message-action:var(--cta)!important;
+ --message-on-action:#fff!important;background:#101b336e!important;backdrop-filter:blur(10px)!important;
+}
+html:root body.illustration-ui #mailPanel #mailBox{width:min(710px,100%);height:min(642px,100%);max-width:100%;background:var(--lower)!important;border-radius:22px;box-shadow:var(--deep)!important}
+html:root body.illustration-ui #mailPanel .message-center-header{padding:21px 24px 13px}
+html:root body.illustration-ui #mailPanel #mailPanelTitle{font:750 23px/1.4 var(--type)!important}
+html:root body.illustration-ui #mailPanel .message-center-tabs{padding:0 24px 16px}
+html:root body.illustration-ui #mailPanel .message-center-tabs .mail-tab{font-size:15px}
+html:root body.illustration-ui #mailPanel .mail-tab.active{background:var(--tint)!important;color:var(--accent)!important}
+html:root body.illustration-ui #mailPanel :is(.mail-list-item,.reply-notif-item){border-radius:14px;border-color:var(--hair)!important;box-shadow:0 3px 11px #0d214506!important}
+html:root body.illustration-ui #mailPanel :is(.mail-list-item,.reply-notif-item):hover{border-color:var(--accent)!important}
+html:root body.illustration-ui #mailPanel :is(.mail-list-item,.reply-notif-item).unread{border-left:3px solid var(--accent)!important}
+
+@media(max-width:800px){
+ html:root body.illustration-ui #userHomeModal .profile-library .profile-button{padding:6px 2px!important;min-height:69px!important;font-size:13px!important}
+ html:root body.illustration-ui #userHomeModal .profile-card{border-radius:16px!important}
+ html:root body.illustration-ui #userHomeModal .profile-identity #homeUsername{font-size:22px!important}
+ html:root body.illustration-ui #userHomeModal .profile-id,html:root body.illustration-ui #userHomeModal #profileJoinDate{font-size:12px!important}
+ html:root body.illustration-ui #userHomeModal .profile-card-heading h2{font-size:15px!important}
+ html:root body.illustration-ui #userHomeModal .profile-balance{font-size:26px}
+ html:root body.illustration-ui #userHomeModal :is(.profile-button,.profile-account input){padding:8px 12px!important;font-size:13px!important}
+ html:root body.illustration-ui #userHomeModal .profile-identity-text{max-width:61%}
+ html:root body.illustration-ui #userHomeModal .profile-identity:before{opacity:.63!important}
+ html:root body.illustration-ui #mailPanel #mailBox{height:100%;width:100%;border-radius:0}
+ html:root body.illustration-ui #mailPanel .message-center-header{padding:17px 18px 12px}
+ html:root body.illustration-ui #mailPanel .message-center-tabs{padding:0 16px 12px}
+ html:root body.illustration-ui #mailPanel #mailPanelTitle{font-size:20px!important}
+ html:root body.illustration-ui #userHomeModal .profile-identity:before{mask-image:linear-gradient(to right,transparent 32%,#000 78%)!important}
+}
