@@ -31,14 +31,20 @@ function loadedView(){if(matchMedia('(max-width:720px)').matches)$('resourceBrow
 
 function safeUrl(value){try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)&&!url.username&&!url.password&&value===value.trim()}catch(error){return false}}
 async function request(path,options={}){
+ const uploading=path==='/api/admin/upload-image';
  const verify=path==='/api/admin/session'&&(!options.method||options.method==='GET'),readOnly=!options.method||options.method==='GET';
  for(let attempt=0;attempt<(readOnly?2:1);attempt++){
   const token=sessionStorage.getItem('ADMIN_TOKEN');if(!token){const error=Error('管理员登录已失效，请返回网站登录');error.status=401;throw error}
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),readOnly?15000:45000);
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),uploading?180000:readOnly?15000:45000);
   try{const response=await fetch(API+path,{...options,signal:controller.signal,cache:'no-store',headers:{Authorization:'Bearer '+token,...(!(options.body instanceof FormData)?{'Content-Type':'application/json'}:{}),...options.headers}});let data;
-   try{data=await response.json()}catch(cause){const error=Error('服务器未返回有效数据，编辑内容已保留');if(response.status>=400)error.status=response.status;throw error}
+   try{data=await response.json()}catch(cause){if(uploading&&controller.signal.aborted)throw cause;const error=Error('服务器未返回有效数据，编辑内容已保留');if(response.status>=400)error.status=response.status;throw error}
    if(!response.ok||data.success===false){const error=Error(data.error||'请求失败');error.status=response.status;throw error}return data;
-  }catch(error){if(readOnly&&attempt===0&&(!error.status||error.status>=500)){await new Promise(resolve=>setTimeout(resolve,400));continue}if(error.name==='AbortError')throw Error(verify?'验证连接超时，请重试':readOnly?'资源读取超时，请重试；草稿和当前内容已保留':'请求超时，保存结果可能尚未确认。请保留草稿后重试或重新读取核对。');throw error}finally{clearTimeout(timer)}
+  }catch(error){
+   if(uploading&&!error.status){
+    const reason=controller.signal.aborted?'上传等待超过 180 秒':'上传连接中断或回执无效';
+    throw Error(reason+'，未确认原图是否已入库。请先核对图床，已存在可用“加图（链接）”添加，避免重复上传。');
+   }
+   if(readOnly&&attempt===0&&(!error.status||error.status>=500)){await new Promise(resolve=>setTimeout(resolve,400));continue}if(error.name==='AbortError')throw Error(verify?'验证连接超时，请重试':readOnly?'资源读取超时，请重试；草稿和当前内容已保留':'请求超时，保存结果可能尚未确认。请保留草稿后重试或重新读取核对。');throw error}finally{clearTimeout(timer)}
  }
 }
 function rawDraft(){return {version:1,resourceId:state.id,baseRevision:state.base.revision,copySourceId:state.copySourceId,metadata:Object.fromEntries(names.map(name=>[name,$(name).value])),sizeText:$('size').value,isPinned:$('isPinned').checked,images:copy(state.images),records:copy(state.records),restoreRevision:state.restoreRevision,lastSubmission:state.lastSubmission,baseSnapshot:copy(state.base),createdAt:draftFor(state.id)?.createdAt||draftFor(state.id)?.savedAt||Date.now(),savedAt:Date.now()}}
@@ -265,10 +271,48 @@ async function uploadImages(replacing=false,pastedFiles=null){
  if(!replacing&&state.images.length+files.length>100)return status('每个资源最多100张图片',true);
  const folder=$('imageFolder').value,resourceId=state.id;
  state.uploading=true;$('imageUpload').disabled=true;syncControls();let success=0;
- try{for(let i=0;i<files.length;i++){const file=files[i];if(!file.type.startsWith('image/'))continue;$('uploadStatus').textContent='正在上传 '+(i+1)+' / '+files.length+'：'+file.name;const body=new FormData();body.append('file',file);body.append('folder',folder);const compression=await ResourceImageTools.appendVariants(body,file);if(compression.warning)status(compression.warning,true);
+ const errors=[],warnings=[];
+ try{
+  for(const [i,file] of files.entries()){
    if(state.id!==resourceId)return;
-   try{const result=await request('/api/admin/upload-image',{method:'POST',body});if(state.id!==resourceId)return;if(!safeUrl(result.url||''))throw Error('上传未返回有效图片地址');if(result.warning)status(result.warning,true);if(replacing){const target=state.images.find(image=>image.id===targetId);if(!target)throw Error('待更换图片已移除');target.url=result.url;target.displayUrl=result.optimized?.detail||''}else{state.images.push({id:makeId('img_'),url:result.url,displayUrl:result.optimized?.detail||''});state.imageIndex=state.images.length-1}success++;changed();renderImages()}catch(error){status('图片 '+file.name+' 上传失败：'+error.message,true)}
-  }$('uploadStatus').textContent='已上传 '+success+' / '+files.length+' 张，保存资源后才会使用这些图片。';
+   if(!file.type.startsWith('image/')){errors.push(file.name+' 不是图片');continue}
+   const label=(i+1)+' / '+files.length+' · '+file.name;
+   let timer;
+   try{
+    $('uploadStatus').textContent='正在处理 '+label;
+    const body=new FormData();body.append('file',file);body.append('folder',folder);
+    const compression=await ResourceImageTools.appendVariants(body,file);
+    if(compression.warning)warnings.push(compression.warning);
+    if(state.id!==resourceId)return;
+    const start=Date.now();
+    const update=()=>{
+     const seconds=Math.floor((Date.now()-start)/1000);
+     $('uploadStatus').textContent='正在上传 '+label+' · '+seconds+' 秒'+(seconds>=30?'，正在等待图床确认，请勿重复上传':'');
+    };
+    update();timer=setInterval(update,1000);
+    const result=await request('/api/admin/upload-image',{method:'POST',body});
+    if(state.id!==resourceId)return;
+    if(!safeUrl(result.url||''))throw Error('上传未返回有效图片地址，请核对图床');
+    if(result.warning)warnings.push(result.warning);
+    const entry={url:result.url,displayUrl:result.optimized?.detail||''};
+    if(replacing){
+     const target=state.images.find(image=>image.id===targetId);
+     if(!target)throw Error('待更换图片已移除');
+     Object.assign(target,entry);
+    }else{
+     state.images.push({id:makeId('img_'),...entry});state.imageIndex=state.images.length-1;
+    }
+    success++;changed();clearTimeout(draftTimer);
+    if(!persistDraft())warnings.push('本机保存失败，请导出草稿');
+    renderImages();
+   }catch(error){
+    errors.push(file.name+'：'+error.message);
+    if(error.status===401||error.status===403||error.status===429)break;
+   }finally{clearInterval(timer)}
+  }
+  $('uploadStatus').textContent='已确认 '+success+' / '+files.length+' 张，保存资源后才会使用这些图片。';
+  const messages=[...errors,...new Set(warnings)];
+  status(messages.length?messages.join('；'):'图片已添加到草稿',messages.length>0);
  }finally{state.uploading=false;$('imageUpload').disabled=false;syncControls();renderImages()}
 }
 async function postResource(body){
