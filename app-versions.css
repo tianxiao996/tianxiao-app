@@ -1,0 +1,32 @@
+#txVersions{width:min(610px,94vw);max-width:94vw;max-height:90vh;max-height:90dvh;padding:0;border-radius:18px;border:1px solid var(--rule,#ced8eb);background:var(--surface,#fff);color:var(--text,#333c55);font:14px/1.55 var(--font-crayon,sans-serif);box-shadow:0 20px 70px #101b3930;overflow:hidden;margin:auto}
+#txVersions[open]{display:flex;flex-direction:column}
+#txVersions::backdrop{background:#0a122a91;backdrop-filter:blur(4px)}
+#txVersions *{box-sizing:border-box}
+#txVersions header,#txVersions nav,#txVersions footer{display:flex;align-items:center;gap:8px;padding:15px 20px;flex:none}
+#txVersions header,#txVersions nav,#txVersions footer{position:static!important;margin:0!important;inset:auto!important;width:100%!important;height:auto!important;background:transparent!important;border-radius:0!important;box-shadow:none!important;min-height:0!important;transform:none!important}
+#txVersions header{justify-content:space-between;padding-bottom:10px;border:0!important}
+#txVersions header h2{font-weight:700;letter-spacing:.02em;color:inherit}
+#txVersions form input::placeholder{color:var(--muted,#677690);opacity:1}
+#txVersions button[hidden]{display:none!important}
+#txVersions h2{font-size:19px;line-height:1.4;margin:0}
+#txVersions button{font:inherit;font-weight:600;color:inherit;cursor:pointer;padding:8px 13px;min-height:39px;background:var(--soft,#edf1fa);border:1px solid var(--rule,#ced8eb);border-radius:10px}
+#txVersions header button{font-size:20px;padding:0 11px}
+#txVersions button:disabled{opacity:.48;cursor:default}
+#txVersions nav{padding-top:2px;border-bottom:1px solid var(--rule,#ced8eb)}
+#txVersions nav button{flex:1;padding-inline:4px}
+#txVersions button[aria-pressed=true],#txVersions button.tx-save{background:var(--button,#647cab);color:var(--button-text,#fff);border-color:transparent}
+#txVersions .tx-scroll{overflow:auto;min-height:0;padding:16px 20px;overscroll-behavior:contain}
+#txVersions .tx-current{margin:0 0 14px;border-left:3px solid var(--primary,#647cab);padding-left:10px;overflow-wrap:anywhere}
+#txVersions form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px}
+#txVersions label{font-size:13px;display:flex;gap:5px;flex-direction:column;min-width:0}
+#txVersions .tx-full{grid-column:1/-1}
+#txVersions :is(input:not([type=checkbox]),textarea){font:inherit;font-size:14px;color:inherit;display:block;width:100%;min-width:0;padding:10px;border:1px solid var(--rule,#ced8eb);border-radius:9px;background:var(--soft,#edf1fa)}
+#txVersions textarea{min-height:85px;resize:vertical}
+#txVersions label.tx-check{flex-direction:row;align-items:center;padding-top:20px}
+#txVersions [type=checkbox]{width:18px;height:18px;flex:none;accent-color:var(--button,#647cab)}
+#txVersions output{font-size:13px;color:var(--muted,#62718c);padding:10px 20px 0;border-top:1px solid var(--rule,#ced8eb)}
+#txVersions .tx-error{color:var(--text);font-weight:bold}
+#txVersions footer{justify-content:flex-end;padding-top:10px;flex-wrap:wrap}
+#txVersions .tx-cancel{margin-right:auto}
+#txVersions :focus-visible{outline:2px solid var(--primary,#637bac);outline-offset:2px}
+@media(max-width:480px){#txVersions header,#txVersions nav,#txVersions footer,#txVersions output,#txVersions .tx-scroll{padding-inline:13px}#txVersions label.tx-check{padding-top:0}#txVersions form{grid-template-columns:1fr;gap:10px}#txVersions button{padding-inline:8px;font-size:13px}}
