@@ -20,6 +20,7 @@ function metadata(raw) {
   for (const key of ['isPinned', 'isFav', 'hasCloud', 'hasExternal']) assert.equal(typeof raw[key], 'boolean');
   assert(Number.isSafeInteger(raw.resourceRevision));
   const row = pick(raw, ['id', 'title', 'tags', 'hasExternal', 'hasCloud', 'isPinned', 'isFav', 'resourceRevision', 'images']);
+  if (Number.isSafeInteger(raw.createdAt) && raw.createdAt > 0) row.createdAt = raw.createdAt;
   if (raw.size != null) {
     assert(typeof raw.size === 'object' && !Array.isArray(raw.size));
     row.size = pick(raw.size, ['bytes', 'label', 'source']);

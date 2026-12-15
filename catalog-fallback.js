@@ -4,7 +4,7 @@
   const STORAGE = 'TX_PUBLIC_CATALOG_PAGES_V1';
   const PAGE_SIZE = 30;
   const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
-  const publicFields = ['id','title','tags','hasExternal','hasCloud','isPinned','isFav','resourceRevision','images','gameVersion','originalTitle','rjCode','company','translationTeam','portingTeam','officialUrl'];
+  const publicFields = ['id','title','tags','hasExternal','hasCloud','isPinned','isFav','resourceRevision','createdAt','images','gameVersion','originalTitle','rjCode','company','translationTeam','portingTeam','officialUrl'];
   const state = { revision: -1, pages: [], details: [] };
   const personal = new Map();
   const assets = new Map();
