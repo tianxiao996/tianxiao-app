@@ -750,6 +750,19 @@ function generateCompactCardHTML(card){const sliderBox=card.querySelector(".slid
  return linkRecordsToItems(data.records, reportCardId);
 }
 
+function createDownloadClickId(){
+ const rng=window.crypto;
+ if(rng && typeof rng.randomUUID==='function'){
+  return 'click_'+rng.randomUUID().replace(/-/g,'');
+ }
+ if(!rng || typeof rng.getRandomValues!=='function'){
+  throw Error('当前浏览器无法发起下载验证，请使用新版浏览器打开本站');
+ }
+ const bytes=rng.getRandomValues(new Uint8Array(16));
+ let id='click_';
+ for(const byte of bytes)id+=('0'+byte.toString(16)).slice(-2);
+ return id;
+}
 function addLinkJumpButtons(onlyCard){
  (onlyCard?.matches?.('.card')?[onlyCard]:document.querySelectorAll('.card')).forEach(card=>{
   const id=card.dataset.cardId,wrap=card.querySelector('.link-wrap'),info=card.querySelector('.info-box');
@@ -777,7 +790,7 @@ function addLinkJumpButtons(onlyCard){
     async function turnstile(){if(!linkVerificationActive(flow))return;const token=await requestTurnstileToken(90000);if(linkVerificationActive(flow))await displayLinks('&token='+encodeURIComponent(token),flow,sessionToken)}
     try{
      if(isEditMode&&!external){await displayLinks('',flow,sessionToken);return}
-     const response=await fetch(WORKER_BASE+'/api/download-verification/start',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',...(external?{Authorization:'Bearer '+sessionToken}:{})},body:JSON.stringify({cardId:id,...(external?{channel:'external'}:{}),requestId:'click_'+crypto.randomUUID().replaceAll('-','')}),signal:flow.controller.signal}),mode=await response.json();
+     const response=await fetch(WORKER_BASE+'/api/download-verification/start',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',...(external?{Authorization:'Bearer '+sessionToken}:{})},body:JSON.stringify({cardId:id,...(external?{channel:'external'}:{}),requestId:createDownloadClickId()}),signal:flow.controller.signal}),mode=await response.json();
      if(!linkVerificationActive(flow))return;if(!response.ok||!mode.success||!['image','turnstile'].includes(mode.mode))throw Error(mode.error||'验证服务暂不可用，请重试');
      if(mode.mode==='turnstile'){window.CaptchaPreparation?.discard('download');await turnstile()}else{
       try{await startMode2Verification(id,null,async token=>{if(linkVerificationActive(flow))await displayLinks('&vrfyToken='+encodeURIComponent(token),flow,sessionToken)})}
