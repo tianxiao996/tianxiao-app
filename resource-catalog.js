@@ -51,6 +51,7 @@ window.ResourceCatalog = (() => {
    catch (error) { throw new CatalogError('network',ctl.signal.aborted ? '连接超时' : '无法连接资源服务'); }
    if (!response.ok) {
     const status = response.status;
+    if(status===429)throw new CatalogError('throttled','请求过于频繁，请稍后重试',status);
     throw new CatalogError([400,401,403,404,410].includes(status) ? 'rejected' : 'network',
       status === 404 || status === 410 ? '资源不存在或已下架' : '服务返回 HTTP '+status,status);
    }
@@ -314,8 +315,8 @@ window.ResourceCatalog = (() => {
   const showError=(error,kind)=>{
    if(!active())return;
    const name=kind||error.kind||'network';
-   const label={render:'资源显示失败',data:'资源目录校验失败',rejected:'无法读取该目录',network:'资源目录连接失败'}[name]||'资源读取失败';
-   const message=label+'：'+error.message;
+   const label={throttled:'请稍后再试',render:'资源显示失败',data:'资源目录校验失败',rejected:'无法读取该目录',network:'资源目录连接失败'}[name]||'资源读取失败';
+   const message=name==='throttled'?error.message:label+'：'+error.message;
    console.warn(message);
    if(name==='rejected'&&(shown||[401,403].includes(error.http))){
     $('box').replaceChildren();$('pagination').replaceChildren();$('resourceEmptyState').hidden=true;
@@ -381,6 +382,10 @@ window.ResourceCatalog = (() => {
     clearTimeout(timer);if(!shown)backup();retryTimer=setTimeout(()=>{if(active())live(2)},400);return;
    }
    networkError=error;
+   if(error.kind==='throttled'){
+    if(shown){status(error.message,true);finish()}else showError(error);
+    return;
+   }
    if(error.kind==='rejected'){remember('forgetPage',query);showError(error);return;}
    clearTimeout(timer);
    if(shown){settleOffline();return;}
