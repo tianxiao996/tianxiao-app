@@ -7,7 +7,7 @@ window.ResourceCatalog = (() => {
  const strings = (list, accept) => Array.isArray(list) ? [...new Set(list.filter(accept))] : [];
  const nat = n => Number.isSafeInteger(n) && n >= 0;
  let ready = false, counts = null, loadedKey = '', inFlight = null, lastQuery, lastOptions;
- let favoriteRequest;
+ let favoriteRequest, pendingUpdate;
  class CatalogError extends Error {
   constructor(kind, message, http=0) { super(message); this.kind = kind; this.http = http; }
  }
@@ -179,7 +179,10 @@ window.ResourceCatalog = (() => {
  function status(message,retry=false) {
   const panel = $('catalogStatus');
   panel.querySelector('span').textContent = message;
-  for (const button of panel.querySelectorAll('button')) button.hidden = !retry;
+  const [action,diagnostics] = panel.querySelectorAll('button');
+  action.textContent = pendingUpdate ? '更新本页' : '重试连接';
+  action.hidden = !retry;
+  diagnostics.hidden = !retry || Boolean(pendingUpdate);
   panel.hidden = !message;
  }
  function pageLoading(page=null) {
@@ -258,7 +261,8 @@ window.ResourceCatalog = (() => {
   setResourceLoadState('ready','资源已加载'); $('globalLoadingOverlay').classList.remove('show');
   $('cloudProgress').style.display = 'none'; updateResourceEmptyState();
   $('resourceEmptyState').hidden = data.resources.length > 0;
-  status(sourceLabel(data),Boolean(sourceLabel(data)));
+  // A cached page is a first paint. Only a completed failure offers a retry.
+  status('');
   if (options.top != null) $('mainScroll').scrollTop = options.top;
   else if (options.scroll) $('mainScroll').scrollTop = 0;
   savePosition(); loadViewCounts(data.resources.map(row=>row.id));
@@ -270,6 +274,7 @@ window.ResourceCatalog = (() => {
   const key = JSON.stringify(query);
   if (inFlight?.key === key && !options.force) return inFlight.promise;
   inFlight?.controller.abort();
+  pendingUpdate=null;
   if (!query.q && (lastQuery?.q || history.state?.resourceBrowse?.q)) {
    // A reload can fire pagehide before the unfiltered page arrives.
    loadedKey='';
@@ -298,11 +303,16 @@ window.ResourceCatalog = (() => {
   const trace={'页码':query.page||1,'主接口':'读取中','显示':'尚未显示本次请求的目录'};
   const report=(key,value)=>{if(active())trace[key]=value};
   const backupController=new AbortController();
-  const markInteraction=()=>{if(shown)interacted=true;};
+  const markInteraction=event=>{
+   if(shown && $('mainScroll').contains(event.target))interacted=true;
+  };
   const events=['pointerdown','keydown','wheel','touchmove'];
+  const syncHint=setTimeout(()=>{
+   if(active() && shown?.catalogSource)status(sourceLabel(shown)+'，正在自动更新…');
+  },3000);
   for(const event of events)document.addEventListener(event,markInteraction,{capture:true,passive:true});
   const finish=()=>{
-   clearTimeout(timer);clearTimeout(retryTimer);backupController.abort(); for(const event of events)document.removeEventListener(event,markInteraction,true);
+   clearTimeout(syncHint);clearTimeout(timer);clearTimeout(retryTimer);backupController.abort(); for(const event of events)document.removeEventListener(event,markInteraction,true);
    if(inFlight===request){
     if(request.paging){
      pageLoading();
@@ -345,7 +355,12 @@ window.ResourceCatalog = (() => {
         if(img.getAttribute('src')!==src)img.src=src;
       }
       $('box').dataset.catalogSource='online';trace['显示']='实时目录';status('');
-     } else status('已发现新版目录，点击更新本页',true);
+     } else {
+      // Do not reorder cards under the user's finger. Keep the response for the update button.
+      pendingUpdate={query,data};
+      trace['显示']='已收到新版，等待更新本页';
+      status('目录有更新',true);
+     }
      record('online',200,started,trace);
     }
     return;
@@ -355,6 +370,7 @@ window.ResourceCatalog = (() => {
    catch(error){showError(error,'render');return;}
    if(!offline)remember('rememberPage',query,data);
    request.paging=false;shown=data;firstReady(data);
+   if(offline && performance.now()-started>=3000)status(sourceLabel(data)+'，正在自动更新…');
    $('box').setAttribute('aria-busy','false');
    trace['显示']=offline?sourceLabel(data):'实时目录';
    record(data.catalogSource||'online',offline?0:200,started,trace);
@@ -378,7 +394,8 @@ window.ResourceCatalog = (() => {
   },error=>{
    if(!active())return;
    trace['主接口']=(error.http?'HTTP '+error.http:error.message)+'（第 '+attempt+' 次）';
-   if(attempt===1 && error.kind==='network' && [0,502,503,504].includes(error.http) && error.message!=='连接超时'){
+   if(attempt===1 && error.kind==='network' && [0,502,503,504].includes(error.http) &&
+      (error.message!=='连接超时' || (shown && !query.random))){
     clearTimeout(timer);if(!shown)backup();retryTimer=setTimeout(()=>{if(active())live(2)},400);return;
    }
    networkError=error;
@@ -421,7 +438,21 @@ window.ResourceCatalog = (() => {
   }
   return start(query,{scroll:Boolean(page),paginate:Boolean(page)&&JSON.stringify({...query,page:currentPage})===loadedKey});
  }
- function reload() { return start(lastQuery || queryFor(currentPage),{...lastOptions,force:true}); }
+ function reload() {
+  if(pendingUpdate && !inFlight){
+   const {query,data}=pendingUpdate;
+   pendingUpdate=null;
+   if(query===lastQuery && data.siteRevision >= (window.ResourceCatalogFallback?.knownRevision?.() ?? -1)){
+    try{
+     render(data,query,{top:$('mainScroll').scrollTop});
+     return Promise.resolve(data);
+    }catch(error){
+     console.warn('应用目录更新失败，重新读取',error.message);
+    }
+   }
+  }
+  return start(lastQuery || queryFor(currentPage),{...lastOptions,force:true});
+ }
  function boot() {
   if (ready) return reload();
   ready = true;
