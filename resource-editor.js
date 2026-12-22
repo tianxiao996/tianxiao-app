@@ -26,7 +26,7 @@ function drafts(){
 function removeDraft(id){let removed=true;for(const store of [localStorage,sessionStorage])try{store.removeItem(storageKey(id));if(store.getItem(storageKey(id))!==null)removed=false}catch(error){removed=false}renderList();return removed}
 function draftFor(id){return drafts().get(id)}
 function syncControls(){const disabled=state.busy||!!loadingId;$('publishSelected').disabled=disabled||state.uploading||!selectedDrafts.size;$('copyResource').disabled=disabled||state.uploading;$('deleteResource').disabled=disabled||state.uploading;$('editorFields').disabled=disabled;$('saveResource').disabled=disabled||state.uploading;$('saveDraft').disabled=disabled||state.uploading;$('reloadResource').disabled=disabled||state.uploading;$('newResource').disabled=state.busy||state.uploading;$('saveResource').textContent=state.busy?'正在发布…':'发布资源';$('deleteDraft').textContent=state.base?.cloudDraft?'删除云端草稿':state.base?.revision===0?'删除草稿':'删除本机草稿';$('deleteDraft').disabled=disabled||state.uploading||!state.id||(!state.base?.cloudDraft&&!draftFor(state.id)&&!state.dirty);$('discardDraft').disabled=disabled||state.uploading}
-function setLoading(id){loadingId=id;syncControls();$('resourceLoading').hidden=!id;if(id){status('正在读取所选资源…');$('resourceLoadingText').textContent='正在读取所选资源…';$('retryResource').hidden=true}else $('retryResource').hidden=true;renderList()}
+function setLoading(id){if(id)resetLookup();loadingId=id;syncControls();$('resourceLoading').hidden=!id;if(id){status('正在读取所选资源…');$('resourceLoadingText').textContent='正在读取所选资源…';$('retryResource').hidden=true}else $('retryResource').hidden=true;renderList()}
 function loadedView(){if(matchMedia('(max-width:720px)').matches)$('resourceBrowser').open=false;window.scrollTo({top:0})}
 
 function safeUrl(value){try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)&&!url.username&&!url.password&&value===value.trim()}catch(error){return false}}
@@ -40,6 +40,7 @@ async function request(path,options={}){
    try{data=await response.json()}catch(cause){if(uploading&&controller.signal.aborted)throw cause;const error=Error('服务器未返回有效数据，编辑内容已保留');if(response.status>=400)error.status=response.status;throw error}
    if(!response.ok||data.success===false){const error=Error(data.error||'请求失败');error.status=response.status;throw error}return data;
   }catch(error){
+   if(path==='/api/admin/resource/lookup' && !error.status)throw Error(controller.signal.aborted?'查询超时，请稍后重试':'资料服务连接中断，请重试');
    if(uploading&&!error.status){
     const reason=controller.signal.aborted?'上传等待超过 180 秒':'上传连接中断或回执无效';
     throw Error(reason+'，未确认原图是否已入库。请先核对图床，已存在可用“加图（链接）”添加，避免重复上传。');
@@ -47,6 +48,143 @@ async function request(path,options={}){
    if(readOnly&&attempt===0&&(!error.status||error.status>=500)){await new Promise(resolve=>setTimeout(resolve,400));continue}if(error.name==='AbortError')throw Error(verify?'验证连接超时，请重试':readOnly?'资源读取超时，请重试；草稿和当前内容已保留':'请求超时，保存结果可能尚未确认。请保留草稿后重试或重新读取核对。');throw error}finally{clearTimeout(timer)}
  }
 }
+// The lookup belongs to a single form visit, including a restored or copied draft.
+const lookupFields={rjCode:'DL 编号',company:'开发者',originalTitle:'游戏原名',officialUrl:'正版链接'};
+const lookupKeys=['title',...Object.keys(lookupFields)];
+let currentLookup=null;
+
+function lookupMessage(text, error=false){
+ const box=$('lookupFeedback');
+ box.classList.toggle('lookup-error',error);
+ box.hidden=!text;
+ box.replaceChildren(el('span','lookup-summary',text));
+ return box;
+}
+function lookupBusy(busy){
+ $('lookupMetadata').disabled=busy;
+ $('lookupMetadata').setAttribute('aria-busy',String(busy));
+ $('lookupLabel').textContent=busy?'正在查询…':'智能获取资料';
+}
+function resetLookup(){
+ currentLookup=null;
+ lookupBusy(false);
+ lookupMessage('');
+}
+function lookupSource(text,href){
+ const link=el('a','lookup-source',text);
+ link.href=href;
+ link.target='_blank';
+ link.rel='noopener noreferrer';
+ return link;
+}
+function checkLookupItem(item){
+ if(!item||typeof item.rjCode!=='string'||!/^(?:RJ|VJ|BJ)\d{6,10}$/.test(item.rjCode))return false;
+ if(typeof item.originalTitle!=='string'||!item.originalTitle.trim()||item.originalTitle.length>300)return false;
+ if(typeof item.company!=='string'||item.company.length>160||/[\x00-\x1f\x7f]/.test(item.originalTitle+item.company))return false;
+ if(typeof item.officialUrl!=='string'||!/^https:\/\/www\.dlsite\.com\/[a-z-]+\/work\/=\/product_id\/(?:RJ|VJ|BJ)\d{6,10}\.html$/.test(item.officialUrl))return false;
+ if(!item.officialUrl.endsWith('/'+item.rjCode+'.html'))return false;
+ return !item.steamUrl||/^https:\/\/store\.steampowered\.com\/app\/\d+\/$/.test(item.steamUrl);
+}
+function isCurrentLookup(job){
+ return currentLookup===job && state.id===job.id && state.base===job.base &&
+        navigation===job.navigation && !state.busy && !loadingId &&
+        sessionStorage.getItem('ADMIN_TOKEN')===job.token;
+}
+function applyLookup(job,item){
+ if(!isCurrentLookup(job))return;
+ const inserted=[];
+ for(const field of Object.keys(lookupFields)){
+  const input=$(field);
+  if(!job.values[field].trim() && !input.value.trim() && !job.touched.has(field) && item[field]){
+   input.value=item[field];
+   inserted.push(field);
+  }
+ }
+ if(!inserted.length){
+  lookupMessage('没有可补充的空白资料。');
+  return;
+ }
+ changed();
+ const panel=lookupMessage('已填入'+inserted.map(field=>lookupFields[field]).join('、')+'。');
+ const links=el('div','lookup-links');
+ links.append(lookupSource('DLsite · '+item.rjCode,item.officialUrl));
+ if(inserted.includes('company')){
+  if(item.steamUrl)links.append(lookupSource('Steam 开发者',item.steamUrl));
+  else if(item.credit)links.append(el('span','',item.credit));
+ }
+ const undo=button('撤销填入',()=>{
+  if(!isCurrentLookup(job))return;
+  let restored=false;
+  for(const field of inserted){
+   if(!job.touched.has(field)&&$(field).value===item[field]){
+    $(field).value=job.values[field];
+    restored=true;
+   }
+  }
+  if(restored)changed();
+  resetLookup();
+ },'lookup-undo');
+ links.append(undo);
+ panel.append(links);
+ job.applied=true;
+}
+function chooseLookup(job,items){
+ const panel=lookupMessage('请核对作品后选择，已填的内容会保留。');
+ for(const item of items){
+  const row=el('div','lookup-choice'),details=el('div','lookup-work');
+  details.append(el('strong','',item.originalTitle));
+  const meta=el('div','lookup-links');
+  meta.append(lookupSource(item.rjCode,item.officialUrl));
+  if(item.company)meta.append(el('span','',item.company));
+  if(item.steamUrl)meta.append(lookupSource('Steam',item.steamUrl));
+  details.append(meta);
+  row.append(details,button('填入空白项',()=>applyLookup(job,item)));
+  panel.append(row);
+ }
+}
+async function lookupMetadata(){
+ if(!state.id||!state.base||loadingId||state.busy||$('lookupMetadata').disabled)return;
+ const values=Object.fromEntries(lookupKeys.map(k=>[k,$(k).value]));
+ if(Object.keys(lookupFields).every(field=>values[field].trim())){
+  lookupMessage('四项资料均已填写。');
+  return;
+ }
+ if(![values.title,values.originalTitle,values.rjCode,values.officialUrl].some(v=>v.trim())){
+  lookupMessage('请先填写标题、游戏原名、DL 编号或 DLsite 作品链接。',true);
+  $('title').focus();
+  return;
+ }
+ const job={values,id:state.id,base:state.base,navigation,token:sessionStorage.getItem('ADMIN_TOKEN'),touched:new Set()};
+ currentLookup=job;
+ lookupBusy(true);
+ lookupMessage('正在核对作品资料，可继续编辑。');
+ try{
+  const result=await request('/api/admin/resource/lookup',{method:'POST',body:JSON.stringify(values)});
+  if(!isCurrentLookup(job))return;
+  if(!Array.isArray(result.items)||!result.items.every(checkLookupItem))throw Error('未取得可信的作品资料，请检查编号或稍后重试。');
+  if(!result.items.length)lookupMessage('没有找到可核实的 DLsite 作品。可补充原名或 DL 编号后再查。');
+  else if(result.auto===true && result.items.length===1)applyLookup(job,result.items[0]);
+  else chooseLookup(job,result.items);
+ }catch(error){
+  if(isCurrentLookup(job))lookupMessage(error.message||'资料获取失败，请稍后重试。',true);
+ }finally{
+  if(currentLookup===job){
+   if(isCurrentLookup(job))lookupBusy(false);
+   else resetLookup();
+  }
+ }
+}
+$('lookupMetadata').onclick=lookupMetadata;
+$('basic').addEventListener('input',event=>{
+ const job=currentLookup,field=event.target.id;
+ if(!job||!lookupKeys.includes(field))return;
+ job.touched.add(field);
+ if(field==='title' || (!job.applied && ['rjCode','officialUrl','originalTitle'].includes(field))){
+  resetLookup();
+  lookupMessage('检索条件已修改，请重新获取资料。');
+ }
+});
+
 function rawDraft(){return {version:1,resourceId:state.id,baseRevision:state.base.revision,copySourceId:state.copySourceId,metadata:Object.fromEntries(names.map(name=>[name,$(name).value])),sizeText:$('size').value,isPinned:$('isPinned').checked,images:copy(state.images),records:copy(state.records),restoreRevision:state.restoreRevision,lastSubmission:state.lastSubmission,baseSnapshot:copy(state.base),createdAt:draftFor(state.id)?.createdAt||draftFor(state.id)?.savedAt||Date.now(),savedAt:Date.now()}}
 let draftTimer;
 const selectedDrafts=new Set();
@@ -58,7 +196,7 @@ function persistDraft(force=false){
  catch(error){$('draftState').textContent='本机保存失败，请导出草稿';status('无法保存本机草稿，请点击“导出草稿”保存一份',true);return false}
 }
 function changed(){state.dirty=true;state.draftPending=true;syncControls();$('saveState').textContent='修改尚未暂存';clearTimeout(draftTimer);draftTimer=setTimeout(persistDraft,250);$('editorTitle').textContent=$('title').value||'未命名草稿'}
-function busy(value){state.busy=value;syncControls()}
+function busy(value){if(value)resetLookup();state.busy=value;syncControls()}
 function canLeave(){if(state.busy||state.uploading)return false;if(!state.dirty)return true;clearTimeout(draftTimer);return persistDraft()}
 function renderList(){
  if(!state.admin)return;
@@ -105,6 +243,7 @@ async function loadList(force=false){
 }
 function newMetadata(id){return {id,title:'',tags:'',desc:'',images:[],isPinned:false,isFav:false,directDl:''}}
 function showResource(resource){
+ resetLookup();
  clearTimeout(draftTimer);
  if(Number.isSafeInteger(resource.siteRevision))lastSiteRevision=resource.siteRevision;state.imageIndex=0;state.id=resource.id;state.copySourceId=resource.copySourceId||resource.copyOrigin?.sourceId||null;state.base=copy(resource);state.images=resource.metadata.images.map(url=>({id:makeId('img_'),url}));state.records=resource.records.map(r=>({...r,resourceId:resource.id}));state.restoreRevision=null;state.lastSubmission=null;state.dirty=false;state.draftPending=false;state.availableDraft=null;
  for(const name of names)$(name).value=resource.metadata[name]||'';$('size').value=resource.metadata.size?.label||'';$('isPinned').checked=!!resource.metadata.isPinned;
@@ -396,6 +535,7 @@ async function save(event){
  finally{busy(false)}
 }
 function applyDraft(draft,fromStorage=false){
+ resetLookup();
  if(state.busy||state.uploading||loadingId)throw Error('请等待当前操作完成后再载入草稿');
  if(!draft||draft.version!==1||draft.resourceId!==state.id||!Number.isSafeInteger(draft.baseRevision)||draft.baseRevision<0||!draft.metadata||!Array.isArray(draft.images)||draft.images.length>100||!Array.isArray(draft.records)||draft.records.length>64)throw Error('草稿格式无效，或不属于当前资源');
  const ids=new Set();for(const r of draft.records){if(!/^lnk_[a-zA-Z0-9_-]{8,96}$/.test(r.id)||ids.has(r.id)||r.resourceId!==state.id)throw Error('草稿链接 ID 或资源绑定无效');ids.add(r.id);for(const key of ['url','driveName','extractionCode','unzipPassword','remark'])if(typeof r[key]!=='string')throw Error('草稿下载字段不完整')}
@@ -481,6 +621,7 @@ $('recognize').onclick=recognize;$('clearShareText').onclick=()=>{$('shareText')
 $('addPreset').onclick=()=>{if(presetDraft.length>=20)return;$('presetStatus').textContent='';presetDraft.push({id:makeId('preset_'),label:'',value:''});renderPresets()};
 $('savePresets').onclick=async()=>{const b=$('savePresets');b.disabled=true;try{const result=await request('/api/admin/link-presets',{method:'PUT',body:JSON.stringify({baseRevision:state.presetRevision,presets:presetDraft})});state.presets=result.presets;state.presetRevision=result.revision;presetDraft=copy(result.presets);renderPresets();if(state.id)renderLinks();$('presetStatus').textContent='快捷码已保存，不会自动更改已有链接。'}catch(error){$('presetStatus').textContent=error.message}finally{b.disabled=false}};
 function clearDraftView(id,hide=true){
+ resetLookup();
  ++navigation;clearTimeout(draftTimer);if(hide)removedDraftIds.add(id);resourceCache.delete(id);listChanges.delete(id);state.resources=state.resources.filter(r=>r.id!==id);
  state.id=null;state.base=null;state.copySourceId=null;state.records=[];state.images=[];state.dirty=false;state.draftPending=false;state.availableDraft=null;state.lastSubmission=null;state.restoreRevision=null;
  setLoading(null);$('editor').hidden=true;$('welcome').hidden=false;$('draftBanner').hidden=true;$('resourceLoading').hidden=true;

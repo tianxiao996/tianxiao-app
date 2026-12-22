@@ -6,11 +6,11 @@
 <meta name="robots" content="noindex,nofollow">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: http: data: blob:; connect-src 'self' https://api.tian-xiao.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>资源编辑 · 天笑の窝</title>
-<link rel="stylesheet" href="resource-editor.css?v=bba62ad956d4f013">
+<link rel="stylesheet" href="resource-editor.css?v=945f8c96e584d659431fd250ca7f9af20cf5fb372c7cadc519ad142a43e5b04a">
 <script src="link-editor.js?v=792563cdda2f6e77" defer></script>
 <script src="resource-image-tools.js?v=ed879c61ccd84a42da4904f572edadf5a77cefa9cef7994dfd1ac105c97d56bf" defer></script>
 <script src="resource-search.js?v=ee0424af179a71311a981249f75c60c14305e9a65b52eb579060898a97835cb0" defer></script>
-<script src="resource-editor.js?v=851fd88215dde8969ad669f382e1e616b99f0412e571eb17e47fd0bffb137340" defer></script>
+<script src="resource-editor.js?v=ea163fe518eed77e0a02f74b9e87746af537f88567b5e80288eb273ad396d7e9" defer></script>
 <link rel="icon" type="image/png" sizes="32x32" href="assets/site-icons/cat-f881eec6c104-32.png">
 <link rel="icon" type="image/svg+xml" sizes="any" href="assets/site-icons/cat-face-e758088f6eb0.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/site-icons/cat-f881eec6c104-180.png">
@@ -30,7 +30,13 @@
 <div id="draftBanner" class="notice" hidden><p id="draftMessage"></p><button id="restoreDraft" type="button">恢复草稿</button><button id="discardDraft" type="button">清除本页草稿</button></div>
 <nav class="section-nav" role="tablist" aria-label="编辑区域"><button type="button" role="tab" data-editor-tab="basic" aria-controls="basic" aria-selected="true">基本信息</button><button type="button" role="tab" data-editor-tab="pictures" aria-controls="pictures" aria-selected="false">图片</button><button type="button" role="tab" data-editor-tab="downloads" aria-controls="downloads" aria-selected="false">下载链接</button><button type="button" role="tab" data-editor-tab="history" aria-controls="history" aria-selected="false">历史版本</button></nav>
 <fieldset id="editorFields">
-<section class="panel" id="basic"><div class="section-heading"><h2>基本信息</h2><span>未填写的作品信息不展示</span></div><div class="fields">
+<section class="panel" id="basic"><div class="section-heading lookup-heading">
+<h2>基本信息</h2>
+<button id="lookupMetadata" type="button" aria-controls="lookupFeedback" title="从作品资料中补全空白项">
+<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4c-.9 6.5-2.5 8.1-9 9 6.5.9 8.1 2.5 9 9 .9-6.5 2.5-8.1 9-9-6.5-.9-8.1-2.5-9-9Z"/><path d="M19 1v7m-3.5-3.5h7"/></svg>
+<span id="lookupLabel">智能获取资料</span></button>
+</div>
+<div id="lookupFeedback" class="lookup-feedback" role="status" aria-live="polite" hidden></div><div class="fields">
 <label class="full">标题 <span class="required">必填</span><input id="title" name="title" maxlength="2000" required autocomplete="off"></label>
 <label class="full">标签<input id="tags" name="tags" maxlength="4000" placeholder="例如：PC RPG 汉化" autocomplete="off"></label>
 <label>资源大小<input id="size" name="size" maxlength="40" placeholder="例如：3.4GB、500MB；可留空" autocomplete="off"></label>

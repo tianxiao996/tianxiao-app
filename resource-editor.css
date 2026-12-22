@@ -25,3 +25,30 @@
 #remarkManager{scroll-margin-top:90px}#remarkManager .remark-preset-row{display:grid;grid-template-columns:minmax(120px,1fr) minmax(180px,2fr) auto;align-items:end;gap:10px;margin:12px 0}#remarkManager .remark-preset-row label{display:flex;flex-direction:column;gap:5px}#remarkManager .remark-preset-row textarea{white-space:pre-wrap}#links .quick-remark{display:block;margin-top:8px;width:100%;max-width:100%}@media(max-width:600px){#remarkManager .remark-preset-row{grid-template-columns:1fr auto}#remarkManager .remark-preset-row label{grid-column:1/-1}}
 
 .batch-tools,.draft-choice{display:flex;align-items:center;gap:6px}.batch-tools{justify-content:space-between;margin:8px 12px}.batch-tools #draftCount{margin:0}.draft-choice input{width:18px;min-height:18px;height:18px;flex:none;accent-color:var(--accent);margin:4px}.draft-choice button{min-width:0;flex:1}#batchResults{padding:0 14px;list-style:none;font-size:13px;overflow-wrap:anywhere;max-height:12rem;overflow:auto}#batchResults:empty{display:none}#batchResults li{padding:5px 0}.batch-error{font-weight:650}
+
+/* Lookup shares the basic information panel in both editor modes. */
+#basic{scroll-margin-top:64px}
+#basic .lookup-heading{align-items:center}
+#lookupMetadata{
+ min-height:36px;padding:6px 12px;font-size:13px;font-weight:650;
+ color:var(--accent);background:var(--accent-soft);border:1px solid transparent
+}
+#lookupMetadata:hover,#lookupMetadata:focus-visible{border-color:var(--accent)}
+#lookupMetadata svg{width:17px;height:17px;flex:none}
+.lookup-feedback{
+ display:grid;gap:6px;margin:0 0 14px;padding:10px 13px;
+ border:1px solid var(--line);background:var(--soft);border-radius:10px;
+ font-size:13px;line-height:1.55;overflow-wrap:anywhere
+}
+.lookup-feedback.lookup-error{color:var(--danger)}
+.lookup-links{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;color:var(--muted);min-width:0}
+.lookup-source{text-underline-offset:3px;font-weight:600}
+.lookup-choice{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:8px}
+.lookup-work{flex:1;min-width:0}
+.lookup-choice button,.lookup-undo{padding:5px 10px;min-height:34px;font-size:13px;flex:none}
+.lookup-undo{border:none;background:none;color:var(--accent);margin-left:auto}
+@media(max-width:480px){
+ #lookupMetadata{min-height:40px}
+ .lookup-choice{padding:10px 0}
+ .lookup-choice button{min-height:40px;padding-inline:8px}
+}
