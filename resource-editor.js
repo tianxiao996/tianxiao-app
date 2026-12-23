@@ -26,7 +26,7 @@ function drafts(){
 function removeDraft(id){let removed=true;for(const store of [localStorage,sessionStorage])try{store.removeItem(storageKey(id));if(store.getItem(storageKey(id))!==null)removed=false}catch(error){removed=false}renderList();return removed}
 function draftFor(id){return drafts().get(id)}
 function syncControls(){const disabled=state.busy||!!loadingId;$('publishSelected').disabled=disabled||state.uploading||!selectedDrafts.size;$('copyResource').disabled=disabled||state.uploading;$('deleteResource').disabled=disabled||state.uploading;$('editorFields').disabled=disabled;$('saveResource').disabled=disabled||state.uploading;$('saveDraft').disabled=disabled||state.uploading;$('reloadResource').disabled=disabled||state.uploading;$('newResource').disabled=state.busy||state.uploading;$('saveResource').textContent=state.busy?'正在发布…':'发布资源';$('deleteDraft').textContent=state.base?.cloudDraft?'删除云端草稿':state.base?.revision===0?'删除草稿':'删除本机草稿';$('deleteDraft').disabled=disabled||state.uploading||!state.id||(!state.base?.cloudDraft&&!draftFor(state.id)&&!state.dirty);$('discardDraft').disabled=disabled||state.uploading}
-function setLoading(id){if(id)resetLookup();loadingId=id;syncControls();$('resourceLoading').hidden=!id;if(id){status('正在读取所选资源…');$('resourceLoadingText').textContent='正在读取所选资源…';$('retryResource').hidden=true}else $('retryResource').hidden=true;renderList()}
+function setLoading(id){if(id){resetLookup();resetPublishedCopy()}loadingId=id;syncControls();$('resourceLoading').hidden=!id;if(id){status('正在读取所选资源…');$('resourceLoadingText').textContent='正在读取所选资源…';$('retryResource').hidden=true}else $('retryResource').hidden=true;renderList()}
 function loadedView(){if(matchMedia('(max-width:720px)').matches)$('resourceBrowser').open=false;window.scrollTo({top:0})}
 
 function safeUrl(value){try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)&&!url.username&&!url.password&&value===value.trim()}catch(error){return false}}
@@ -196,7 +196,7 @@ function persistDraft(force=false){
  catch(error){$('draftState').textContent='本机保存失败，请导出草稿';status('无法保存本机草稿，请点击“导出草稿”保存一份',true);return false}
 }
 function changed(){state.dirty=true;state.draftPending=true;syncControls();$('saveState').textContent='修改尚未暂存';clearTimeout(draftTimer);draftTimer=setTimeout(persistDraft,250);$('editorTitle').textContent=$('title').value||'未命名草稿'}
-function busy(value){if(value)resetLookup();state.busy=value;syncControls()}
+function busy(value){if(value){resetLookup();resetPublishedCopy()}state.busy=value;syncControls()}
 function canLeave(){if(state.busy||state.uploading)return false;if(!state.dirty)return true;clearTimeout(draftTimer);return persistDraft()}
 function renderList(){
  if(!state.admin)return;
@@ -243,6 +243,8 @@ async function loadList(force=false){
 }
 function newMetadata(id){return {id,title:'',tags:'',desc:'',images:[],isPinned:false,isFav:false,directDl:''}}
 function showResource(resource){
+ resetPublishedCopy();
+ $('copyPublishedLinks').hidden=!resource.published||!!resource.cloudDraft;
  resetLookup();
  clearTimeout(draftTimer);
  if(Number.isSafeInteger(resource.siteRevision))lastSiteRevision=resource.siteRevision;state.imageIndex=0;state.id=resource.id;state.copySourceId=resource.copySourceId||resource.copyOrigin?.sourceId||null;state.base=copy(resource);state.images=resource.metadata.images.map(url=>({id:makeId('img_'),url}));state.records=resource.records.map(r=>({...r,resourceId:resource.id}));state.restoreRevision=null;state.lastSubmission=null;state.dirty=false;state.draftPending=false;state.availableDraft=null;
@@ -335,6 +337,99 @@ function linkField(record,index,key,name,max){const label=el('label',['url','rem
  if(key==='url'){input.inputMode='url';input.placeholder='https://…';input.addEventListener('paste',event=>{const text=event.clipboardData?.getData('text/plain')||'';if(/https?:\/\//i.test(text)&&(/[\r\n]/.test(text)||/提取码|分享的文件/.test(text))){event.preventDefault();$('shareText').value=text;$('shareText').closest('details').open=true;recognize();$('shareText').scrollIntoView({block:'center'});status('已放入分享识别区，请核对后追加或填入选中组。')}})}
  input.addEventListener('input',()=>{record[key]=input.value;changed()});label.append(input);return label;
 }
+// Export only public cloud shares. Never serialize an editor record (it also contains the unzip password).
+function publishedShareText(records,resourceId){
+ const groups=new Map();
+ let count=0;
+ for(const record of records){
+  if(record?.channel==='external')continue;
+  if(!record||record.resourceId!==resourceId||!safeUrl(record.url)||/[\r\n]/.test(record.url))
+   throw Error('已发布的链接资料不完整，请刷新资源后核对。');
+  const drive=ResourceLinkEditor.detectDrive(record.url)||record.driveName.trim()||new URL(record.url).hostname;
+  if(!groups.has(drive))groups.set(drive,[]);
+  groups.get(drive).push(record);count++;
+ }
+ if(!groups.size)throw Error('该资源没有已发布的网盘链接。');
+ const blocks=[];
+ for(const [drive,items] of groups){
+  const lines=[drive],colon=drive==='百度网盘'?': ':'：';
+  items.forEach((record,index)=>{
+   const remark=record.remark.trim().replace(/\r\n?/g,'\n');
+   if(remark)lines.push(remark);
+   else if(items.length>1)lines.push('分卷'+(index+1));
+   lines.push('链接'+colon+record.url);
+   const code=record.extractionCode.trim();
+   if(code)lines.push('提取码'+colon+code);
+  });
+  blocks.push(lines.join('\n'));
+ }
+ return {text:blocks.join('\n\n'),count};
+}
+
+let publishedCopy=null;
+function resetPublishedCopy(){
+ publishedCopy=null;
+ $('copyPublishedLinks').disabled=false;
+ $('copyPublishedLinks').removeAttribute('aria-busy');
+ $('publishedCopyStatus').textContent='';
+ $('publishedCopyManual').value='';
+ $('publishedCopyManual').hidden=true;
+}
+async function copyPublishedLinks(){
+ const trigger=$('copyPublishedLinks'),feedback=$('publishedCopyStatus'),manual=$('publishedCopyManual');
+ if(publishedCopy||state.busy||loadingId||!state.base?.published||state.id!==state.base.id)return;
+ resetPublishedCopy();
+ const id=state.id,base=state.base,turn=navigation,token=sessionStorage.getItem('ADMIN_TOKEN');
+ const job=publishedCopy={};
+ const active=()=>publishedCopy===job&&state.id===id&&state.base===base&&navigation===turn&&
+  !loadingId&&!state.busy&&!$('editor').hidden&&!$('downloads').hidden&&sessionStorage.getItem('ADMIN_TOKEN')===token;
+ trigger.disabled=true;trigger.setAttribute('aria-busy','true');
+ feedback.classList.remove('error');
+ feedback.textContent='正在读取已发布的网盘链接…';
+ try{
+  // A restored draft or history view can replace both state.records and the cached base.
+  const data=request('/api/admin/resource?id='+encodeURIComponent(id)).then(result=>{
+   if(!active())throw Error('编辑状态已变更，请重新复制。');
+   const r=result.resource;
+   if(result.contractVersion!==1||r?.id!==id||!Number.isSafeInteger(r.revision)||!Array.isArray(r.records))throw Error('未能核对云端资源，请重试。');
+   if(!r.published||r.cloudDraft)throw Error('此资源当前没有已发布的版本。');
+   if(r.requiresRepair||r.linkState!=='active')throw Error('云端链接待核对，暂不能复制。');
+   const {text,count}=publishedShareText(r.records,id);
+   return {text,message:'已复制线上版本 '+r.revision+' 的 '+count+' 条网盘链接。'};
+  });
+  // Supply a deferred text item on the click itself for browsers with short user activation.
+  if(window.ClipboardItem&&navigator.clipboard?.write){
+   const textBlob=data.then(({text})=>new Blob([text],{type:'text/plain'}));
+   textBlob.catch(()=>{}); // A browser may reject write() before consuming the promise.
+   try{
+    await navigator.clipboard.write([new ClipboardItem({'text/plain':textBlob})]);
+    const {message}=await data;
+    if(active())feedback.textContent=message;
+    return;
+   }catch{ /* Fall back to plain-text copying for older browsers and embedded editors. */ }
+  }
+  const {text,message}=await data;
+  if(!active())return;
+  let copied=false;
+  try{await navigator.clipboard.writeText(text);copied=true}catch{}
+  if(!active())return;
+  if(!copied){
+   manual.value=text;manual.hidden=false;manual.focus();manual.select();
+   try{copied=document.execCommand('copy')}catch{}
+   if(copied){manual.value='';manual.hidden=true;trigger.focus()}
+  }
+  feedback.textContent=copied?message:'浏览器未允许自动复制，请手动复制下方已选中的内容。';
+ }catch(error){
+  if(active()){feedback.classList.add('error');feedback.textContent=error.message}
+ }finally{
+  if(publishedCopy===job){
+   if(!active())resetPublishedCopy();
+   else{publishedCopy=null;trigger.disabled=false;trigger.removeAttribute('aria-busy')}
+  }
+ }
+}
+$('copyPublishedLinks').onclick=copyPublishedLinks;
+
 function renderLinks(){
  $('links').replaceChildren();$('linkCount').textContent=state.records.length+' 组';$('linkState').textContent='当前表单 '+state.records.length+' 组'+(state.base.published?' · 云端 '+state.base.records.length+' 组':' · 尚未发布');
  state.records.forEach((record,index)=>{const card=el('article','link-card');card.dataset.linkId=record.id;const head=rowHeader((record.channel==='external'?'外盘下载 ':'网盘链接 ')+(index+1),state.records,index,renderLinks);head.append(el('small','',record.id));card.append(head);const fields=el('div','fields');
@@ -621,6 +716,7 @@ $('recognize').onclick=recognize;$('clearShareText').onclick=()=>{$('shareText')
 $('addPreset').onclick=()=>{if(presetDraft.length>=20)return;$('presetStatus').textContent='';presetDraft.push({id:makeId('preset_'),label:'',value:''});renderPresets()};
 $('savePresets').onclick=async()=>{const b=$('savePresets');b.disabled=true;try{const result=await request('/api/admin/link-presets',{method:'PUT',body:JSON.stringify({baseRevision:state.presetRevision,presets:presetDraft})});state.presets=result.presets;state.presetRevision=result.revision;presetDraft=copy(result.presets);renderPresets();if(state.id)renderLinks();$('presetStatus').textContent='快捷码已保存，不会自动更改已有链接。'}catch(error){$('presetStatus').textContent=error.message}finally{b.disabled=false}};
 function clearDraftView(id,hide=true){
+ resetPublishedCopy();
  resetLookup();
  ++navigation;clearTimeout(draftTimer);if(hide)removedDraftIds.add(id);resourceCache.delete(id);listChanges.delete(id);state.resources=state.resources.filter(r=>r.id!==id);
  state.id=null;state.base=null;state.copySourceId=null;state.records=[];state.images=[];state.dirty=false;state.draftPending=false;state.availableDraft=null;state.lastSubmission=null;state.restoreRevision=null;
@@ -788,7 +884,7 @@ async function loadResourceReports() {
 let activeEditorTab='basic';
 function setEditorTab(name){
  const tab=document.querySelector('[data-editor-tab="'+name+'"]');if(!tab||tab.hidden)name='basic';activeEditorTab=name;
- if (name === 'downloads') loadResourceReports(); else ++reportListVersion;
+ if (name === 'downloads') loadResourceReports(); else {++reportListVersion;resetPublishedCopy()}
  for(const panel of document.querySelectorAll('#editorFields>.panel'))panel.hidden=panel.id!==name;
  for(const button of document.querySelectorAll('[data-editor-tab]')){const selected=button.dataset.editorTab===name;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1}
  window.scrollTo({top:0});

@@ -66,6 +66,57 @@ window.ResourceCatalog = (() => {
    clearTimeout(timer); signal?.removeEventListener('abort',cancel);
   }
  }
+ // Both names serve the same public Worker. Never send account or editor requests here.
+ const alternateOrigin='https://tianxiao.2865036763.workers.dev';
+ const transient=error=>error?.kind==='network' && [0,408,500,502,503,504].includes(error.http);
+ let preferAlternateUntil=0;
+ function liveRead(url,options,signal,validate,timeout,report=()=>{}) {
+  const primary=new URL(url);
+  if(primary.origin!==new URL(WORKER_BASE).origin ||
+     !(primary.pathname==='/api/data' && primary.searchParams.get('format')==='page' ||
+       primary.pathname==='/api/resource-detail' && !options.method))
+   return Promise.reject(new Error('无效的公开资源地址'));
+  const backup=new URL(alternateOrigin);
+  backup.pathname=primary.pathname;backup.search=primary.search;
+  const routes=Date.now()<preferAlternateUntil?[backup,primary]:[primary,backup];
+  return new Promise((resolve,reject)=>{
+   const ctl=new AbortController();
+   let delayed,started=0,failed=0;
+   function settle(done,value) {
+    if(ctl.signal.aborted)return;
+    clearTimeout(delayed);signal?.removeEventListener('abort',cancel);
+    ctl.abort();done(value);
+   }
+   function cancel(){settle(reject,new DOMException('已取消','AbortError'))}
+   if(signal?.aborted){cancel();return}
+   signal?.addEventListener('abort',cancel,{once:true});
+   async function tryRoute() {
+    if(ctl.signal.aborted || started>=routes.length)return;
+    const endpoint=routes[started++],label=endpoint===primary?'主接口':'第二实时接口';
+    const began=performance.now();
+    const note=message=>report(label,message+'（'+Math.round(performance.now()-began)+' ms）');
+    report(label,'读取中');
+    try {
+     const data=await online(endpoint,{...options,redirect:'error'},ctl.signal,validate,timeout);
+     if(ctl.signal.aborted)return;
+     preferAlternateUntil=endpoint===primary?0:Date.now()+120000;
+     note('成功');
+     if(started===2 && !failed)report(endpoint===primary?'第二实时接口':'主接口','已取消，另一路已成功');
+     settle(resolve,data);
+    } catch(error) {
+     if(ctl.signal.aborted)return;
+     note(error.http?'HTTP '+error.http:error.message);
+     // A refusal, a rate limit or an invalid result is not a reason to try another host.
+     failed++;
+     if(!transient(error) || failed===routes.length){settle(reject,error);return}
+     if(started===1){clearTimeout(delayed);tryRoute()}
+    }
+   }
+   // Leave healthy connections alone; a slow request can still win the race.
+   delayed=setTimeout(tryRoute,2500);
+   tryRoute();
+  });
+ }
  async function withBackup(readOnline, readBackup, signal) {
   try { return await readOnline(); }
   catch (error) {
@@ -81,14 +132,14 @@ window.ResourceCatalog = (() => {
  function remember(action,...args) {
   try { Promise.resolve(window.ResourceCatalogFallback?.[action]?.(...args)).catch(()=>{}); } catch (_) {}
  }
- async function readOnlinePage(query,signal,timeout=12500) {
+ async function readOnlinePage(query,signal,timeout=12500,report) {
   const personal = query.ids || query.blocked || query.random || query.locate;
   const url = new URL(WORKER_API);
   url.searchParams.set('format','page');
   let options = {cache:'no-cache'};
   if (personal) options = {method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(query)};
   else for (const key of ['page','q','category']) if (query[key] !== '') url.searchParams.set(key,query[key]);
-  const data = await online(url,options,signal,checkPage,timeout);
+  const data = await liveRead(url,options,signal,checkPage,timeout,report);
   if (data.siteRevision < (window.ResourceCatalogFallback?.knownRevision?.() ?? -1))
    invalid('服务器返回了较旧的目录版本');
   return data;
@@ -139,16 +190,7 @@ window.ResourceCatalog = (() => {
   return withBackup(async()=>{
    let data;
    const url = WORKER_BASE+'/api/resource-detail?id='+encodeURIComponent(id);
-   const read = timeout => online(url,{cache:'no-cache'},signal,check,timeout);
-   const started = performance.now();
-   try {
-    try { data = await read(7000); }
-    catch(error) {
-     if (signal?.aborted || error.kind !== 'network' || ![0,502,503,504].includes(error.http) || performance.now()-started > 1500) throw error;
-     await new Promise(resolve => setTimeout(resolve,350));
-     data = await read(3000);
-    }
-   }
+   try { data=await liveRead(url,{cache:'no-cache'},signal,check,7000); }
    catch(error) { if ([401,403,404,410].includes(error.http)) remember('forgetDetail',id); throw error; }
    if (!signal?.aborted) remember('rememberDetail',id,data);
    return data;
@@ -160,8 +202,7 @@ window.ResourceCatalog = (() => {
  function sourceLabel(data) {
   if (!data.catalogSource) return '';
   const label=data.catalogSource==='snapshot'?'正在显示备用目录快照':'正在显示此浏览器保存的目录';
-  const date=new Date(data.catalogUpdated || data.page?.updated || '');
-  return Number.isFinite(date.getTime())?label+'（'+date.toLocaleDateString('zh-CN')+'）':label;
+  return label+'（版本 '+data.siteRevision+'）';
  }
  let diagnostic = {kind:'就绪',http:0,ms:0};
  function record(kind,http,start,trace={}) { diagnostic = {kind,http:http||0,ms:Math.max(0,Math.round(performance.now()-start)),trace:{...trace}}; }
@@ -300,7 +341,7 @@ window.ResourceCatalog = (() => {
   else{status('正在加载…');$('resourceEmptyState').hidden=true}
   $('box').setAttribute('aria-busy','true');
   let shown=null,interacted=false,networkError=null,backupError=null,backupStarted=false,timer,retryTimer;
-  const trace={'页码':query.page||1,'主接口':'读取中','显示':'尚未显示本次请求的目录'};
+  const trace={'页码':query.page||1,'显示':'尚未显示本次请求的目录'};
   const report=(key,value)=>{if(active())trace[key]=value};
   const backupController=new AbortController();
   const markInteraction=event=>{
@@ -311,8 +352,36 @@ window.ResourceCatalog = (() => {
    if(active() && shown?.catalogSource)status(sourceLabel(shown)+'，正在自动更新…');
   },3000);
   for(const event of events)document.addEventListener(event,markInteraction,{capture:true,passive:true});
+  // Keep a cached page usable during a bounded automatic recovery. A new
+  // navigation aborts this request, its timers, event listeners and both routes.
+  const delays=[4000,15000,45000];
+  let retryCount=0,waiting=false;
+  function wake(){
+   if(!active()||!waiting||document.hidden||navigator.onLine===false)return;
+   waiting=false;clearTimeout(retryTimer);networkError=null;
+   trace['后台重连']=String(++retryCount);
+   status(sourceLabel(shown)+'，正在自动更新…',true);
+   live();
+  }
+  function onNetwork(){preferAlternateUntil=0;wake()}
+  function onVisible(){if(!document.hidden)wake()}
+  function onPageShow(event){if(event.persisted)wake()}
+  function watchRecovery(){
+   waiting=true;
+   clearTimeout(syncHint);
+   window.addEventListener('online',onNetwork);
+   window.addEventListener('pageshow',onPageShow);
+   document.addEventListener('visibilitychange',onVisible);
+   if(retryCount<delays.length)retryTimer=setTimeout(wake,delays[retryCount]);
+  }
+  function stopRecovery(){
+   waiting=false;clearTimeout(retryTimer);
+   window.removeEventListener('online',onNetwork);
+   window.removeEventListener('pageshow',onPageShow);
+   document.removeEventListener('visibilitychange',onVisible);
+  }
   const finish=()=>{
-   clearTimeout(syncHint);clearTimeout(timer);clearTimeout(retryTimer);backupController.abort(); for(const event of events)document.removeEventListener(event,markInteraction,true);
+   stopRecovery();clearTimeout(syncHint);clearTimeout(timer);backupController.abort(); for(const event of events)document.removeEventListener(event,markInteraction,true);
    if(inFlight===request){
     if(request.paging){
      pageLoading();
@@ -379,7 +448,13 @@ window.ResourceCatalog = (() => {
    if(!active()||!networkError)return;
    if(shown){
     record(networkError.kind,networkError.http,started,trace);
-    status(sourceLabel(shown)+'；'+networkError.message,true);finish();
+    if(transient(networkError)){
+     watchRecovery();
+     const plan=retryCount<delays.length?'，稍后自动重试':'，恢复联网后自动重试';
+     status(sourceLabel(shown)+'；'+networkError.message+plan,true);
+    } else {
+     status(sourceLabel(shown)+'；'+networkError.message,true);finish();
+    }
    }else if(backupError) showError(networkError);
   };
   const backup=()=>{
@@ -389,26 +464,28 @@ window.ResourceCatalog = (() => {
   };
   controller.signal.addEventListener('abort',finish,{once:true});
   // Begin the live read immediately. A cache hit can paint before the network settles.
-  function live(attempt){readOnlinePage(query,controller.signal,attempt===1?12500:3500).then(data=>{
-   if(!active())return;trace['主接口']='成功（第 '+attempt+' 次）';publish(data);finish();
-  },error=>{
-   if(!active())return;
-   trace['主接口']=(error.http?'HTTP '+error.http:error.message)+'（第 '+attempt+' 次）';
-   if(attempt===1 && error.kind==='network' && [0,502,503,504].includes(error.http) &&
-      (error.message!=='连接超时' || (shown && !query.random))){
-    clearTimeout(timer);if(!shown)backup();retryTimer=setTimeout(()=>{if(active())live(2)},400);return;
-   }
-   networkError=error;
-   if(error.kind==='throttled'){
-    if(shown){status(error.message,true);finish()}else showError(error);
-    return;
-   }
-   if(error.kind==='rejected'){remember('forgetPage',query);showError(error);return;}
-   clearTimeout(timer);
-   if(shown){settleOffline();return;}
-   backup();settleOffline();
-  });}
-  live(1);
+  function live(){
+   delete trace['主接口'];delete trace['第二实时接口'];
+   // Keep the selected work when recovering an offline random pick.
+   const lookup=query.random && shown?.selectedId ? {...query,random:false,locate:shown.selectedId} : query;
+   readOnlinePage(lookup,controller.signal,12500,report).then(data=>{
+    if(!active())return;
+    publish(data);finish();
+   },error=>{
+    if(!active())return;
+    networkError=error;
+    if(error.kind==='throttled'){
+     if(shown){record(error.kind,error.http,started,trace);status(error.message,true);finish()}
+     else showError(error);
+     return;
+    }
+    if(error.kind==='rejected'){remember('forgetPage',query);showError(error);return;}
+    clearTimeout(timer);
+    if(shown){settleOffline();return;}
+    backup();settleOffline();
+   });
+  }
+  live();
   if (!options.force && !query.random) {
    try {const cached=window.ResourceCatalogFallback?.peekPage?.(query);if(cached)publish(checkPage(cached));}
    catch(error){console.warn('已忽略无效的目录缓存',error.message);}

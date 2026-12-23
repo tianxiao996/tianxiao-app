@@ -28,13 +28,17 @@
 
 /* Lookup shares the basic information panel in both editor modes. */
 #basic{scroll-margin-top:64px}
-#basic .lookup-heading{align-items:center}
-#lookupMetadata{
+#basic .lookup-heading,#downloads .section-heading{align-items:center}
+#publishedCopyStatus:empty{display:none}
+#publishedCopyStatus{color:var(--accent)}
+#publishedCopyStatus.error{color:var(--danger)}
+#publishedCopyManual{width:100%;margin-bottom:12px}
+#lookupMetadata,#copyPublishedLinks{
  min-height:36px;padding:6px 12px;font-size:13px;font-weight:650;
  color:var(--accent);background:var(--accent-soft);border:1px solid transparent
 }
-#lookupMetadata:hover,#lookupMetadata:focus-visible{border-color:var(--accent)}
-#lookupMetadata svg{width:17px;height:17px;flex:none}
+#lookupMetadata:hover,#lookupMetadata:focus-visible,#copyPublishedLinks:hover,#copyPublishedLinks:focus-visible{border-color:var(--accent)}
+#lookupMetadata svg,#copyPublishedLinks svg{width:17px;height:17px;flex:none}
 .lookup-feedback{
  display:grid;gap:6px;margin:0 0 14px;padding:10px 13px;
  border:1px solid var(--line);background:var(--soft);border-radius:10px;
@@ -48,7 +52,7 @@
 .lookup-choice button,.lookup-undo{padding:5px 10px;min-height:34px;font-size:13px;flex:none}
 .lookup-undo{border:none;background:none;color:var(--accent);margin-left:auto}
 @media(max-width:480px){
- #lookupMetadata{min-height:40px}
+ #lookupMetadata,#copyPublishedLinks{min-height:40px}
  .lookup-choice{padding:10px 0}
  .lookup-choice button{min-height:40px;padding-inline:8px}
 }
