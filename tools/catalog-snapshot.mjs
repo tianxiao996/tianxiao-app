@@ -8,6 +8,7 @@ const PAGE_SIZE = 30;
 const BUCKETS = 32;
 const API = 'https://api.tian-xiao.com/api/data';
 const SEARCH_VERSION = 2;
+const SIZE_VERSION = 1;
 const SCHEMA = 'catalog-snapshot-v1';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'catalog-fallback');
 const manifestFile = join(root, 'manifest.json');
@@ -110,7 +111,7 @@ async function syncExistingHome(m) {
 }
 export async function generate({ bootstrap = false, refresh = false } = {}) {
   const old = await previous();
-  const check = await publicGet('list', undefined, !refresh && old?.format === SCHEMA && old.searchVersion === SEARCH_VERSION ? old.sourceETag : '');
+  const check = await publicGet('list', undefined, !refresh && old?.format === SCHEMA && old.searchVersion === SEARCH_VERSION && old.sizeVersion === SIZE_VERSION ? old.sourceETag : '');
   if (check.unchanged) { await syncExistingHome(old); console.log('Public catalog is unchanged.'); return; }
   const list = check.body;
   assert.equal(list.format, 'list-v1');
@@ -122,7 +123,7 @@ export async function generate({ bootstrap = false, refresh = false } = {}) {
   const rows = bootstrap ? list.resources.map(metadata).sort((a,b) => Number(b.isPinned) - Number(a.isPinned)) : await sourcePages(list);
   assert.equal(new Set(rows.map(x => x.id)).size, rows.length);
   const page = settings(list.page);
-  const digest = hash(JSON.stringify([SCHEMA, SEARCH_VERSION, list.siteRevision, page, rows]));
+  const digest = hash(JSON.stringify([SCHEMA, SEARCH_VERSION, SIZE_VERSION, list.siteRevision, page, rows]));
   if (old?.snapshot === digest) { await syncExistingHome(old); console.log('Public catalog content is unchanged.'); return; }
   const texts = rows.map(r => (r.title + ' ' + r.tags).toUpperCase());
   const stride = texts.reduce((max, t) => Math.max(max, t.length + 1), 1);
@@ -132,6 +133,24 @@ export async function generate({ bootstrap = false, refresh = false } = {}) {
   const files = new Map();
   // Fetch just the searchable public strings if a live search fails. Rank is the array offset.
   files.set('search.json', rows.map(r => [r.title, r.originalTitle || '', r.rjCode || '', r.company || '', r.tags, r.portingTeam || '']));
+  // Simple size-sorted browsing reads one page. Filtered queries use only
+  // the numeric index and the existing item shards for the selected page.
+  const sizes = rows.map(row => {
+    const bytes = row.size?.bytes;
+    return Number.isSafeInteger(bytes) && bytes > 0 ? bytes : 0;
+  });
+  files.set('sizes.json', sizes);
+  for (const sort of ['size-asc','size-desc']) {
+    const ranks = rows.map((_,rank) => rank).sort((a,b) => {
+      const x = sizes[a], y = sizes[b];
+      if (!x || !y) return Number(!x) - Number(!y);
+      return sort === 'size-desc' ? y - x : x - y;
+    });
+    for (let i=0; i<rows.length; i+=PAGE_SIZE) {
+      const page = ranks.slice(i,i+PAGE_SIZE).map(rank => rows[rank]);
+      files.set(sort + '/' + (i / PAGE_SIZE + 1) + '.json', page);
+    }
+  }
   groups.forEach((category, group) => {
     const key = category === 'all' ? '' : category.trim().toUpperCase();
     const groupRows = rows.filter((_r, i) => texts[i].includes(key));
@@ -152,7 +171,7 @@ export async function generate({ bootstrap = false, refresh = false } = {}) {
     }
   });
   for (let i = 0; i < BUCKETS; i++) { files.set('i/' + i + '.json', ids[i]); files.set('x/' + i + '.json', chars[i]); }
-  const manifest = { format: SCHEMA, searchVersion:SEARCH_VERSION, snapshot: digest, siteRevision: list.siteRevision, schemaVersion: list.schemaVersion, contractVersion: list.contractVersion,
+  const manifest = { format: SCHEMA, searchVersion:SEARCH_VERSION, sizeVersion:SIZE_VERSION, snapshot: digest, siteRevision: list.siteRevision, schemaVersion: list.schemaVersion, contractVersion: list.contractVersion,
     sourceETag: check.etag, page, pageSize: PAGE_SIZE, total: rows.length, categoryCounts, groups, stride, buckets: BUCKETS };
   await mkdir(root, { recursive: true });
   const tmp = await mkdtemp(join(root, '.build-'));

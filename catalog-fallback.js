@@ -65,7 +65,7 @@
   const unique = list => [...new Set(list || [])].sort();
   const terms = s => String(s || '').trim().toUpperCase().split(/\s+/).filter(Boolean);
   function keyFor(q) {
-    return JSON.stringify([q.page || 1, terms(q.q), q.category || 'all', unique(q.blocked), q.ids === undefined ? null : unique(q.ids), q.locate || '', !!q.random]);
+    return JSON.stringify([q.page || 1, terms(q.q), q.category || 'all', unique(q.blocked), q.ids === undefined ? null : unique(q.ids), q.locate || '', !!q.random, ...(q.sort ? [q.sort] : [])]);
   }
   const sensitive = q => q.ids !== undefined || q.category === '收藏' || q.blocked?.length || q.q || q.locate;
   function rememberPage(q, value) {
@@ -73,7 +73,7 @@
         !Array.isArray(value.resources) || value.resources.length > PAGE_SIZE || !advance(value.siteRevision)) return;
     if (q.random) return;
     const key = keyFor(q);
-    const copy = pick(value, ['format','siteRevision','schemaVersion','contractVersion','page','pagination','categoryCounts','selectedId']);
+    const copy = pick(value, ['format','siteRevision','schemaVersion','contractVersion','page','pagination','categoryCounts','selectedId','sort']);
     copy.resources = value.resources.map(r => publicRow(r));
     if (sensitive(q)) {
       personal.delete(key);
@@ -155,7 +155,11 @@
     const search = [1,2].includes(m.searchVersion) ? ResourceSearch.query(q.q) : null;
     const wanted = search ? [] : unique(terms(q.q));
     const group = m.groups.indexOf(category);
-    const common = group >= 0 && !favorites && q.ids === undefined && !blocked.length && !wanted.length && !search;
+    const sort = q.sort || '';
+    if (sort && (!['size-asc','size-desc'].includes(sort) || m.sizeVersion !== 1))
+      throw Error('备用目录尚未同步大小索引');
+    const simple = !favorites && q.ids === undefined && !blocked.length && !wanted.length && !search;
+    const common = simple && (sort ? category === 'all' && !q.locate : group >= 0);
     let ranks = null;
     async function rankFor(id) {
       const part = await get('i/' + bucket(id, m.buckets));
@@ -188,10 +192,11 @@
     if (common) total = m.categoryCounts[category];
     else {
       if (category !== 'all' && !favorites) wanted.push(category.toUpperCase());
-      const [includes, excludes, selected, fields] = await Promise.all([
+      const [includes, excludes, selected, fields, sizes] = await Promise.all([
         Promise.all(wanted.map(matching)), Promise.all(blocked.map(matching)),
         q.ids !== undefined || favorites ? Promise.all(unique(q.ids).map(rankFor)).then(values => new Set(values)) : null,
-        search ? get('search') : null
+        search ? get('search') : null,
+        sort ? get('sizes') : null
       ]);
       let index;
       if(search){
@@ -217,6 +222,15 @@
         ranks.push(rank);
       }
       if(search)ranks.sort((a,b)=>scores[b]-scores[a]);
+      if (sort) {
+        if (!Array.isArray(sizes) || sizes.length !== m.total ||
+            sizes.some(n => !Number.isSafeInteger(n) || n < 0)) throw Error('备用大小索引异常');
+        ranks.sort((a,b) => {
+          const x = sizes[a], y = sizes[b];
+          if (!x || !y) return Number(!x) - Number(!y);
+          return sort === 'size-desc' ? y - x : x - y;
+        });
+      }
       total = ranks.length;
     }
     const totalPages = Math.ceil(total/PAGE_SIZE);
@@ -237,7 +251,7 @@
     const start = (n-1)*PAGE_SIZE;
     let resources = [];
     if (total) {
-      resources = common ? await get('p/' + group + '/' + n)
+      resources = common ? await get((sort || 'p/' + group) + '/' + n)
         : await Promise.all(ranks.slice(start,start+PAGE_SIZE).map(rank => get('items/' + rank)));
     }
     if (!Array.isArray(resources) || resources.length !== Math.min(PAGE_SIZE,total-start) ||
@@ -245,7 +259,7 @@
       throw Error('备用分页内容不完整');
     }
     if (!advance(m.siteRevision)) throw Error('已有更新的资源目录');
-    const value = { format:'page-v1', siteRevision:m.siteRevision, schemaVersion:m.schemaVersion, contractVersion:m.contractVersion, page:m.page, resources,
+    const value = { format:'page-v1', ...(sort ? {sort} : {}), siteRevision:m.siteRevision, schemaVersion:m.schemaVersion, contractVersion:m.contractVersion, page:m.page, resources,
       pagination:{ page:n, pageSize:PAGE_SIZE, total, totalPages }, categoryCounts:m.categoryCounts, selectedId:selectedAt < 0 ? null : resources[selectedAt-start].id,
       catalogSource:'snapshot', catalogUpdated:m.page.updated || '' };
     rememberPage(q, value);

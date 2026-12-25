@@ -68,12 +68,6 @@
     backdrop.id = 'illustrationBackdrop'; backdrop.setAttribute('aria-hidden', 'true');
     backdrop.innerHTML = '<img alt="" decoding="async"><img alt="" decoding="async">';
     document.body.prepend(backdrop); images = [...backdrop.children];
-    const box = document.getElementById('box');
-    if (box?.parentNode === main) {
-      const heading = document.createElement('div');
-      heading.className = 'illustration-section-label'; heading.textContent = '作品一览';
-      main.insertBefore(heading, box);
-    }
     document.addEventListener('visibilitychange', resume);
     window.addEventListener('online', resume);
     listen(reduced, resume);

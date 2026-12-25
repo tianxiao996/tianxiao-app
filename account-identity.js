@@ -77,6 +77,7 @@ function openAdminAccount(){
 function closeAccount(){if($('adminIdentityDialog').open)$('adminIdentityDialog').close();focusReturn?.focus();focusReturn=null}
 const dialog=document.createElement('dialog');dialog.id='adminIdentityDialog';dialog.setAttribute('aria-labelledby','adminIdentityTitle');
 const identityPaths={
+ history:'M3 10a9 9 0 1 1 1 6M3 4v6h6M12 7v5l3 2',
  close:'M6 6l12 12M18 6L6 18', next:'m9 6 6 6-6 6',
  works:'M3 8V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8zm0 2h18',
  saves:'M3 4h18v5H3zM5 9v11h14V9M10 13h4',
@@ -107,6 +108,7 @@ dialog.innerHTML=`
     <button id="adminMyResources" type="button">${actionText('works','我的发布','查看与编辑游戏资源')}</button>
     <button id="adminMyGameSaves" type="button">${actionText('saves','我的投稿','管理分享的玩家存档')}</button>
     <button id="adminViewFavorites" type="button">${actionText('heart','我的收藏','<span id="adminFavoriteCount"></span>')}</button>
+    <button id="adminBrowseHistory" type="button" aria-haspopup="dialog" aria-controls="browseHistory">${actionText('history','浏览历史','查看最近浏览的作品')}</button>
     <button id="adminMailbox" type="button" aria-haspopup="dialog" aria-controls="mailPanel">${actionText('mail','消息中心','<span id="adminMailboxHint"></span>')}</button>
     <a href="polls.html" data-open-poll aria-haspopup="dialog" aria-controls="pollPanel">${actionText('polls','游戏投票','进入活动列表')}</a>
    </div>
@@ -166,6 +168,7 @@ $('adminMailbox').onclick=async()=>{
  closeAccount();
  window.openMailPanel();
 };
+$('adminBrowseHistory').onclick=()=>window.BrowseHistory?.open();
 $('adminViewFavorites').onclick=()=>{closeAccount();currentCat='收藏';currentPage=1;refreshUI()};
 $('adminAccountLogout').onclick=async()=>{closeAccount();await exitAdmin()};
 const userModal=openUserModal,userHome=openUserHome,oldLogout=doLogout,oldEnter=enterAdmin,oldExit=exitAdmin;

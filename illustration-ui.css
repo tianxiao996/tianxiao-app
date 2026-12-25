@@ -148,3 +148,34 @@ html:root body.illustration-ui #slideUnlock{border:1px solid var(--border)!impor
 @media(prefers-reduced-motion:reduce){html:root body.illustration-ui *,html:root body.illustration-ui *::before,html:root body.illustration-ui *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
 @media(max-width:1023px){html:root body.illustration-ui #bannerSection{margin:16px auto 6px!important}}
+
+/* Keep the native selector so touch and keyboard users can use the system menu. */
+html:root body.illustration-ui .catalog-sort{
+ order:1;position:relative;display:inline-flex;align-items:center;gap:7px;flex:none;
+ color:var(--text);font-weight:500;font-size:13px;text-shadow:none;border:1px solid var(--border);
+ background:var(--glass);border-radius:11px;box-shadow:0 2px 8px rgba(35,47,73,.04)
+}
+html:root body.illustration-ui .catalog-sort select{
+ appearance:none;-webkit-appearance:none;display:block;cursor:pointer;margin:0;
+ box-sizing:border-box;width:auto;height:38px;min-height:0;
+ font:inherit;font-size:13px;font-weight:600;line-height:1.4;color:inherit;
+ border:none;outline:0;border-radius:inherit;padding:0 29px 0 34px;background:transparent
+}
+.catalog-sort select option{background:var(--bg);color:var(--text)}
+.catalog-sort svg{position:absolute;left:11px;width:16px;height:16px;pointer-events:none;color:var(--primary-dark)}
+.catalog-sort svg:last-child{left:auto;right:9px;width:14px}
+html:root body.illustration-ui .catalog-sort:focus-within{outline:2px solid var(--primary);outline-offset:2px}
+html:root body.illustration-ui .catalog-sort:has(option:not([value=""]):checked){background:var(--surface);border-color:var(--primary);color:var(--primary-dark)}
+@media(hover:hover){html:root body.illustration-ui .catalog-sort:hover{border-color:var(--primary);background:var(--surface)}}
+@media(max-width:520px){
+ html:root body.illustration-ui .illustration-section-label{gap:7px;padding:9px 14px}
+ html:root body.illustration-ui .illustration-section-label::before{flex:none}
+ html:root body.illustration-ui .illustration-section-label::after{margin:0}
+ html:root body.illustration-ui .catalog-sort select{height:40px;font-size:13px;padding:0 23px 0 28px}
+ .catalog-sort svg{left:8px;width:15px}.catalog-sort svg:last-child{right:6px}
+ #catalogHeading{line-height:1.45}
+}
+@media(max-width:360px){
+ html:root body.illustration-ui .catalog-sort select{padding-left:10px;font-size:12px}
+ .catalog-sort svg:first-child{display:none}
+}

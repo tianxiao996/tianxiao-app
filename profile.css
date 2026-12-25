@@ -95,7 +95,7 @@ html[data-theme=dark] #userHomeModal.show .profile-identity::before{opacity:.55}
 #userHomeModal .profile-card-heading h2{display:flex;align-items:center;gap:9px;font-size:16px}
 #userHomeModal .profile-card-heading h2::before{content:"";width:4px;height:16px;background:var(--primary-light);border-radius:5px}
 #userHomeModal .profile-card-heading .profile-muted{margin:0;font-size:12px}
-#userHomeModal .profile-content-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#userHomeModal .profile-content-links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 #userHomeModal .profile-content-links .profile-button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
  min-height:76px;padding:9px 4px!important;background:var(--accent-soft,var(--soft))!important;border:1px solid transparent!important;border-radius:12px!important;
  color:var(--primary-dark,var(--text))!important;font-size:14px!important;font-weight:600!important}
@@ -123,5 +123,6 @@ html[data-theme=dark] #userHomeModal.show .profile-identity::before{opacity:.55}
  #userHomeModal .profile-exp-track{margin:12px 0 8px}
  #userHomeModal .profile-content-links .profile-button{min-height:64px}
 }
+@media(max-width:375px),(min-width:701px) and (max-width:780px){#userHomeModal .profile-content-links{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:340px){#userHomeModal .profile-grid{grid-template-columns:1fr;grid-template-areas:"library" "fish" "level" "settings"}}
 @media(prefers-reduced-motion:reduce){.profile-spinner{animation:none}}

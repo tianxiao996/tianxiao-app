@@ -8,6 +8,13 @@ window.ResourceCatalog = (() => {
  const nat = n => Number.isSafeInteger(n) && n >= 0;
  let ready = false, counts = null, loadedKey = '', inFlight = null, lastQuery, lastOptions;
  let favoriteRequest, pendingUpdate;
+ const sizeOrders = ['size-desc','size-asc'];
+ let sizeOrder = '';
+ function selectSizeOrder(value) {
+  sizeOrder = sizeOrders.includes(value) ? value : '';
+  const select = $('catalogSort');
+  if (select) select.value = sizeOrder;
+ }
  class CatalogError extends Error {
   constructor(kind, message, http=0) { super(message); this.kind = kind; this.http = http; }
  }
@@ -138,14 +145,15 @@ window.ResourceCatalog = (() => {
   url.searchParams.set('format','page');
   let options = {cache:'no-cache'};
   if (personal) options = {method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(query)};
-  else for (const key of ['page','q','category']) if (query[key] !== '') url.searchParams.set(key,query[key]);
+  else for (const key of ['page','q','category','sort']) if (query[key]) url.searchParams.set(key,query[key]);
   const data = await liveRead(url,options,signal,checkPage,timeout,report);
+  if ((data.sort || '') !== (query.sort || '')) invalid('返回的排序与所选顺序不一致');
   if (data.siteRevision < (window.ResourceCatalogFallback?.knownRevision?.() ?? -1))
    invalid('服务器返回了较旧的目录版本');
   return data;
  }
  async function readBackupPage(query,signal,report=()=>{}) {
-  if ((query.page||1)===1 && (!query.category||query.category==='all') && !query.q && !query.blocked?.length &&
+  if (!query.sort && (query.page||1)===1 && (!query.category||query.category==='all') && !query.q && !query.blocked?.length &&
       query.ids===undefined && !query.random && !query.locate) {
    try {
     const data=await online('catalog-fallback/home.json',{cache:'no-cache'},signal,checkPage,4500);
@@ -233,21 +241,22 @@ window.ResourceCatalog = (() => {
  }
  function queryFor(page) {
   const query = {page,category:currentCat,q:submittedResourceSearch};
+  if (sizeOrder) query.sort = sizeOrder;
   if (currentCat === '收藏') query.ids = strings([...favorites],validId);
   else { const blocked = getBlockedTags(); if (blocked.length) query.blocked = blocked; }
   return query;
  }
- function saveBrowse(page,category,q,top) {
+ function saveBrowse(page,category,q,top,sort=sizeOrder) {
   // An overlay may own the history entry. Still allow clearing a previous search.
   if ((history.state?.page || history.state?.resourceEditorHost) && (q || !history.state?.resourceBrowse?.q)) return;
   try {
-   history.replaceState({...history.state,resourceBrowse:{page,category,q,top}},'');
+   history.replaceState({...history.state,resourceBrowse:{page,category,q,top,sort}},'');
   } catch (_) {}
  }
  function savePosition() {
   if (!ready || !loadedKey || !$('catalogPageLoading').hidden) return;
   const query = JSON.parse(loadedKey);
-  saveBrowse(currentPage,query.category,query.q,$('mainScroll').scrollTop);
+  saveBrowse(currentPage,query.category,query.q,$('mainScroll').scrollTop,query.sort || '');
  }
  function clearEmptySearch(event) {
   if (event.isComposing || !submittedResourceSearch || $('search').value.trim()) return;
@@ -286,6 +295,7 @@ window.ResourceCatalog = (() => {
    if (box.querySelectorAll(':scope > .card.active-render .card-preview-title').length !== data.resources.length)
     throw Error('部分卡片预览未完成');
    setSettings(data);
+   selectSizeOrder(query.sort);
    currentPage = data.pagination.page; maxPageCount = data.pagination.totalPages;
    renderResourcePagination(); counts = data.categoryCounts; updateNavCounts();
   } catch (error) {
@@ -294,7 +304,7 @@ window.ResourceCatalog = (() => {
   _cloudLoadDone = true;
   loadedKey = JSON.stringify({...queryFor(currentPage)});
   box.dataset.catalogSource = data.catalogSource || 'online';
-  const heading = document.querySelector('.illustration-section-label');
+  const heading = $('catalogHeading');
   if (heading) {
    heading.textContent = query.q ? '搜索结果 · '+data.pagination.total+' 款' : '作品一览';
    heading.setAttribute('aria-live','polite');
@@ -323,7 +333,7 @@ window.ResourceCatalog = (() => {
    saveBrowse(1,query.category,'',0);
    $('box').replaceChildren();
    $('pagination').replaceChildren();
-   const heading=document.querySelector('.illustration-section-label');
+   const heading=$('catalogHeading');
    if (heading) heading.textContent='作品一览';
   }
   const controller = new AbortController();
@@ -402,6 +412,7 @@ window.ResourceCatalog = (() => {
     counts=null;updateNavCounts();loadedKey='';_cloudLoadDone=false;trace['显示']='目录未显示';
    }
    record(name,error.http,started,trace);
+   if (_cloudLoadDone && loadedKey) selectSizeOrder(JSON.parse(loadedKey).sort);
    const restorePage=request.paging&&_cloudLoadDone;
    if(_cloudLoadDone)status(restorePage?'第 '+request.target+' 页加载失败，当前显示第 '+currentPage+' 页。'+message:message,true);
    else{setResourceLoadState('error',label,message);$('cloudProgress').style.display='none';}
@@ -545,6 +556,13 @@ window.ResourceCatalog = (() => {
    try { history.replaceState(next,''); } catch (_) {}
   }
   const state = history.state?.resourceBrowse;
+  selectSizeOrder(state?.sort);
+  $('catalogSort')?.addEventListener('change',event=>{
+   const next = event.target.value;
+   if (next === sizeOrder) return;
+   selectSizeOrder(next);
+   go(1);
+  });
   let top = 0;
   if (object(state) && nat(state.page) && state.page > 0 && typeof state.category === 'string' && typeof state.q === 'string') {
    // Only Back/Forward should resurrect a search in a new document. Refresh
