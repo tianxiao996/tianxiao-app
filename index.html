@@ -2280,7 +2280,7 @@ const adminOriginalRefreshUI=refreshUI;refreshUI=function(...args){const result=
   status.hidden=false;status.textContent='正在打开游戏投票…';
   const next=document.createElement('iframe');next.id='pollPanelFrame';next.title='游戏投票';
   const url=new URL('polls.html',location.href);url.searchParams.set('panel','1');
-  url.searchParams.set('v','b172c9cbd213f43ccd293c6dc1fb03d2e66484db4ba3fab152f88e27ecb1f3bd');
+  url.searchParams.set('v','f31cdbb7bf5c9dda957639630c30d5ec1a0a85461148404b66c1da89ce3bf7fd');
   if(id)url.searchParams.set('id',id);
   next.src=url.href;
   next.addEventListener('load',()=>{
