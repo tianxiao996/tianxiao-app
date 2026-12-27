@@ -119,7 +119,7 @@ html:root body #cardDetailPage .detail-gallery-wrap .img-wrap{padding:0!importan
   width:100%;max-width:var(--story-width);margin:clamp(16px,2vw,26px) auto 0;
 }
 html:root body #cardDetailPage .detail-tablist{
-  position:sticky;top:6px;z-index:3;display:flex;gap:4px;width:fit-content;max-width:100%;
+  display:flex;gap:4px;width:fit-content;max-width:100%;
   box-sizing:border-box;padding:4px;border:1px solid var(--story-line);border-radius:12px;
   background:var(--story-paper);box-shadow:var(--shadow);scroll-margin-block-start:8px;
 }
