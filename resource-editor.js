@@ -11,7 +11,7 @@ let pendingRemarkSettings=false;
 if(embedded)document.documentElement.classList.add('embedded-editor');
 window.addEventListener('message',event=>{if(!embedded||event.origin!==location.origin||event.source!==window.parent||event.data?.channel!==hostChannel)return;if(event.data.type==='resource-editor:request-close')leaveEditor();else if(event.data.type==='resource-editor:open-settings'&&event.data.settings==='remarks'){pendingRemarkSettings=true;openRemarkSettings()}});
 window.addEventListener('keydown',event=>{if(embedded&&event.key==='Escape'){event.preventDefault();leaveEditor()}});
-const names=['title','tags','gameVersion','originalTitle','rjCode','company','translationTeam','portingTeam','desc','officialUrl'];
+const names=['title','tags','gameVersion','originalTitle','rjCode','company','translationTeam','portingTeam','releaseDate','desc','officialUrl'];
 const makeId=prefix=>prefix+crypto.randomUUID().replaceAll('-','');
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node}
 function button(text,action,cls){const node=el('button',cls,text);node.type='button';node.addEventListener('click',action);return node}
@@ -185,11 +185,20 @@ $('basic').addEventListener('input',event=>{
  }
 });
 
+// A partial date can expose an empty value. Do not save it as an intentional clear.
+function releaseDateReady(focus=false){
+ const field=$('releaseDate');
+ if(field.validity.valid)return true;
+ if(focus){setEditorTab('basic');field.focus()}
+ status('发售日不完整，请补全或清空后再保存',true);
+ return false;
+}
 function rawDraft(){return {version:1,resourceId:state.id,baseRevision:state.base.revision,copySourceId:state.copySourceId,metadata:Object.fromEntries(names.map(name=>[name,$(name).value])),sizeText:$('size').value,isPinned:$('isPinned').checked,images:copy(state.images),records:copy(state.records),restoreRevision:state.restoreRevision,lastSubmission:state.lastSubmission,baseSnapshot:copy(state.base),createdAt:draftFor(state.id)?.createdAt||draftFor(state.id)?.savedAt||Date.now(),savedAt:Date.now()}}
 let draftTimer;
 const selectedDrafts=new Set();
 function persistDraft(force=false){
  if(!state.id||!state.base)return false;
+ if(!releaseDateReady(force))return false;
  // Viewing an existing draft is not an edit. Preserve its timestamp and list position.
  if(!force&&!state.draftPending&&draftFor(state.id))return true;
  try{localStorage.setItem(storageKey(),JSON.stringify(rawDraft()));sessionStorage.removeItem(storageKey());state.draftPending=false;$('draftState').textContent='草稿已保存到本机，尚未发布';$('saveState').textContent=state.base.published?'修改草稿已保存 · 尚未发布':'新资源草稿已保存 · 尚未发布';renderList();return true}
@@ -284,10 +293,16 @@ function createResource(id){
  showResource({id,revision:0,siteRevision:lastSiteRevision,published:false,metadata:newMetadata(id),records:[],legacyArchive:{text:'',urls:[]}});state.dirty=true;state.draftPending=true;persistDraft(true);status('已新增本机草稿，点击“发布资源”才会对外展示。');window.scrollTo({top:0});
 }
 function parseSize(value){const text=value.trim();if(!text)return null;const match=/^(\d+(?:\.\d+)?)\s*(B|Ki?B?|Mi?B?|Gi?B?|Ti?B?)$/i.exec(text);if(!match)throw Error('大小请填写如 3.4GB、500MB，或留空');const unit=match[2].toUpperCase().replace('IB','B'),power={B:0,K:1,KB:1,M:2,MB:2,G:3,GB:3,T:4,TB:4}[unit],bytes=Math.round(Number(match[1])*1024**power);if(!Number.isSafeInteger(bytes)||bytes<=0)throw Error('资源大小必须大于0且在有效范围内');return {bytes,label:String(Number(match[1]))+' '+['B','KB','MB','GB','TB'][power],source:'manual'}}
+function checkReleaseDate(value){
+ if(value==='')return;
+ const ms=typeof value==='string'&&/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)?Date.parse(value+'T00:00:00Z'):NaN;
+ if(!Number.isFinite(ms)||new Date(ms).toISOString().slice(0,10)!==value)throw Error('发售日请填写有效日期，或留空');
+}
 function payload(draft,base){
  const id=draft.resourceId;
  if(base.id!==id||base.revision!==draft.baseRevision)throw Error('草稿版本与基准资料不符');
  const metadata={...base.metadata,id:id};for(const name of names)metadata[name]=(draft.metadata[name]??base.metadata[name]??'');
+ checkReleaseDate(metadata.releaseDate);
  metadata.images=draft.images.map(image=>image.url.trim());metadata.isPinned=state.admin.role==='owner'?draft.isPinned:!!base.metadata.isPinned;
  metadata.directDl='';
  if(state.admin.role!=='owner'){metadata.isFav=!!base.metadata.isFav}
@@ -615,8 +630,9 @@ $('publishSelected').onclick=publishSelected;
 
 async function save(event){
  event.preventDefault();if(state.busy||state.uploading||loadingId||!state.id)return;let body;
+ if(!releaseDateReady(true))return;
  try{body=payload(rawDraft(),state.base)}catch(error){
-  const field=error.message==='请填写资源标题'?'title':error.message.startsWith('正版链接')?'officialUrl':'';
+  const field=error.message==='请填写资源标题'?'title':error.message.startsWith('发售日')?'releaseDate':error.message.startsWith('正版链接')?'officialUrl':'';
   if(field){setEditorTab('basic');$(field).focus()}status(error.message,true);return
  }
  if((state.base.cloudDraft||state.base.revision===0&&state.id.startsWith('card_copy_'))&&!body.records.length){status('当前草稿尚未填写下载链接，不能发布。请填写新资源的下载链接。',true);return}
@@ -636,8 +652,9 @@ function applyDraft(draft,fromStorage=false){
  const ids=new Set();for(const r of draft.records){if(!/^lnk_[a-zA-Z0-9_-]{8,96}$/.test(r.id)||ids.has(r.id)||r.resourceId!==state.id)throw Error('草稿链接 ID 或资源绑定无效');ids.add(r.id);for(const key of ['url','driveName','extractionCode','unzipPassword','remark'])if(typeof r[key]!=='string')throw Error('草稿下载字段不完整')}
  for(const image of draft.images)if(typeof image.url!=='string')throw Error('草稿图片格式无效');
  const cloudRevision=state.base.revision;
- const fields={originalTitle:state.base.metadata.originalTitle||'',portingTeam:state.base.metadata.portingTeam||'',...draft.metadata};
+ const fields={originalTitle:state.base.metadata.originalTitle||'',portingTeam:state.base.metadata.portingTeam||'',releaseDate:state.base.metadata.releaseDate||'',...draft.metadata};
  for(const name of names)if(typeof fields[name]!=='string')throw Error('草稿资料字段不完整');
+ checkReleaseDate(fields.releaseDate);
  for(const name of names)$(name).value=fields[name];
  $('size').value=String(draft.sizeText||'');$('isPinned').checked=!!draft.isPinned;state.images=copy(draft.images);state.records=copy(draft.records);state.base.revision=draft.baseRevision;state.restoreRevision=draft.restoreRevision||null;state.lastSubmission=draft.lastSubmission||null;state.availableDraft=null;state.copySourceId=draft.copySourceId||draft.baseSnapshot?.copySourceId||state.copySourceId;$('draftBanner').hidden=true;renderImages();renderLinks();
  if(fromStorage){
@@ -646,7 +663,7 @@ function applyDraft(draft,fromStorage=false){
  }else changed();
  status(cloudRevision===draft.baseRevision?'已打开本机草稿，继续编辑后可发布。':'草稿来自版本 '+draft.baseRevision+'，云端为版本 '+cloudRevision+'。请先导出，再重新读取云端核对；过期草稿不能覆盖云端。',cloudRevision!==draft.baseRevision);
 }
-function exportDraft(){const blob=new Blob([JSON.stringify(rawDraft(),null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=state.id+'-draft.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+function exportDraft(){if(!releaseDateReady(true))return;const blob=new Blob([JSON.stringify(rawDraft(),null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=state.id+'-draft.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function historyTime(value){
  if(value===null||value===undefined||value===''||value===0||value==='0')return '时间未记录';
  let time=typeof value==='string'&&/^\d+$/.test(value)?Number(value):value;

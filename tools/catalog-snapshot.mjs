@@ -27,7 +27,7 @@ function metadata(raw) {
     row.size = pick(raw.size, ['bytes', 'label', 'source']);
     assert(Object.values(row.size).every(x => ['string', 'number'].includes(typeof x)));
   } else if (Object.hasOwn(raw, 'size')) row.size = null;
-  for (const key of ['gameVersion', 'originalTitle', 'rjCode', 'company', 'translationTeam', 'portingTeam', 'officialUrl']) {
+  for (const key of ['gameVersion', 'releaseDate', 'originalTitle', 'rjCode', 'company', 'translationTeam', 'portingTeam', 'officialUrl']) {
     if (Object.hasOwn(raw, key)) { assert.equal(typeof raw[key], 'string'); row[key] = raw[key]; }
   }
   return row;
