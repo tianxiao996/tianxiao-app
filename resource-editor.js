@@ -49,8 +49,9 @@ async function request(path,options={}){
  }
 }
 // The lookup belongs to a single form visit, including a restored or copied draft.
-const lookupFields={rjCode:'DL 编号',company:'开发者',originalTitle:'游戏原名',officialUrl:'正版链接'};
+const lookupFields={rjCode:'DL 编号',company:'开发者',originalTitle:'游戏原名',officialUrl:'正版链接',releaseDate:'发售日'};
 const lookupKeys=['title',...Object.keys(lookupFields)];
+const steamProductUrl=/^https:\/\/store\.steampowered\.com\/app\/[1-9]\d{0,9}\/$/;
 let currentLookup=null;
 
 function lookupMessage(text, error=false){
@@ -78,12 +79,23 @@ function lookupSource(text,href){
  return link;
 }
 function checkLookupItem(item){
- if(!item||typeof item.rjCode!=='string'||!/^(?:RJ|VJ|BJ)\d{6,10}$/.test(item.rjCode))return false;
+ if(!item||typeof item.rjCode!=='string'||typeof item.officialUrl!=='string')return false;
+ if(item.releaseDate!==undefined){try{checkReleaseDate(item.releaseDate)}catch{return false}}
  if(typeof item.originalTitle!=='string'||!item.originalTitle.trim()||item.originalTitle.length>300)return false;
  if(typeof item.company!=='string'||item.company.length>160||/[\x00-\x1f\x7f]/.test(item.originalTitle+item.company))return false;
- if(typeof item.officialUrl!=='string'||!/^https:\/\/www\.dlsite\.com\/[a-z-]+\/work\/=\/product_id\/(?:RJ|VJ|BJ)\d{6,10}\.html$/.test(item.officialUrl))return false;
+ if(!item.rjCode)return steamProductUrl.test(item.officialUrl)&&item.steamUrl===item.officialUrl;
+ if(!/^(?:RJ|VJ|BJ)\d{6,10}$/.test(item.rjCode))return false;
+ if(!/^https:\/\/www\.dlsite\.com\/[a-z-]+\/work\/=\/product_id\/(?:RJ|VJ|BJ)\d{6,10}\.html$/.test(item.officialUrl))return false;
  if(!item.officialUrl.endsWith('/'+item.rjCode+'.html'))return false;
  return !item.steamUrl||/^https:\/\/store\.steampowered\.com\/app\/\d+\/$/.test(item.steamUrl);
+}
+function linkMatchesCode(value,code){
+ if(typeof code!=='string'||!/^(?:RJ|VJ|BJ)\d{6,10}$/.test(code))return false;
+ try{
+  const url=new URL(value);
+  return ['www.dlsite.com','dlsite.com'].includes(url.hostname)&&['https:','http:'].includes(url.protocol)&&
+   !url.username&&!url.password&&!url.port&&url.pathname.match(/\/work\/(?:[^?#]*\/)?product_id\/((?:RJ|VJ|BJ)\d{6,10})(?:\.html)?(?:\/|$)/i)?.[1].toUpperCase()===code;
+ }catch{return false}
 }
 function isCurrentLookup(job){
  return currentLookup===job && state.id===job.id && state.base===job.base &&
@@ -95,21 +107,25 @@ function applyLookup(job,item){
  const inserted=[];
  for(const field of Object.keys(lookupFields)){
   const input=$(field);
+  if(field==='releaseDate'&&!input.validity.valid)continue;
   if(!job.values[field].trim() && !input.value.trim() && !job.touched.has(field) && item[field]){
    input.value=item[field];
    inserted.push(field);
   }
  }
+ const hint=item.codeOnly?'暂时无法读取作品页，只能从链接中提取编号。请稍后重试。':
+  item.partial?'作品页暂时无法读取，已按编号核对部分资料。未提供的资料请稍后重试。':'';
  if(!inserted.length){
-  lookupMessage('没有可补充的空白资料。');
+  lookupMessage(hint||(!item.releaseDate&&!job.values.releaseDate?'已找到作品，商店未提供可核实的完整发售日。':'已找到作品，没有可补充的空白项。'));
   return;
  }
  changed();
- const panel=lookupMessage('已填入'+inserted.map(field=>lookupFields[field]).join('、')+'。');
+ const panel=lookupMessage('已填入'+inserted.map(field=>lookupFields[field]).join('、')+'。'+hint);
  const links=el('div','lookup-links');
- links.append(lookupSource('DLsite · '+item.rjCode,item.officialUrl));
+ if(item.codeOnly)links.append(el('span','','编号来自已填链接'));
+ else links.append(lookupSource(item.rjCode?'DLsite · '+item.rjCode:'Steam 商店',item.officialUrl));
  if(inserted.includes('company')){
-  if(item.steamUrl)links.append(lookupSource('Steam 开发者',item.steamUrl));
+  if(item.steamUrl&&item.rjCode)links.append(lookupSource('Steam 开发者',item.steamUrl));
   else if(item.credit)links.append(el('span','',item.credit));
  }
  const undo=button('撤销填入',()=>{
@@ -134,9 +150,10 @@ function chooseLookup(job,items){
   const row=el('div','lookup-choice'),details=el('div','lookup-work');
   details.append(el('strong','',item.originalTitle));
   const meta=el('div','lookup-links');
-  meta.append(lookupSource(item.rjCode,item.officialUrl));
+  meta.append(lookupSource(item.rjCode||'Steam 商店',item.officialUrl));
+  if(item.releaseDate)meta.append(el('span','','发售日 '+item.releaseDate));
   if(item.company)meta.append(el('span','',item.company));
-  if(item.steamUrl)meta.append(lookupSource('Steam',item.steamUrl));
+  if(item.steamUrl&&item.rjCode)meta.append(lookupSource('Steam',item.steamUrl));
   details.append(meta);
   row.append(details,button('填入空白项',()=>applyLookup(job,item)));
   panel.append(row);
@@ -146,11 +163,11 @@ async function lookupMetadata(){
  if(!state.id||!state.base||loadingId||state.busy||$('lookupMetadata').disabled)return;
  const values=Object.fromEntries(lookupKeys.map(k=>[k,$(k).value]));
  if(Object.keys(lookupFields).every(field=>values[field].trim())){
-  lookupMessage('四项资料均已填写。');
+  lookupMessage('五项资料均已填写。');
   return;
  }
  if(![values.title,values.originalTitle,values.rjCode,values.officialUrl].some(v=>v.trim())){
-  lookupMessage('请先填写标题、游戏原名、DL 编号或 DLsite 作品链接。',true);
+  lookupMessage('请先填写标题、游戏原名、DL 编号或 DLsite / Steam 作品链接。',true);
   $('title').focus();
   return;
  }
@@ -159,10 +176,13 @@ async function lookupMetadata(){
  lookupBusy(true);
  lookupMessage('正在核对作品资料，可继续编辑。');
  try{
-  const result=await request('/api/admin/resource/lookup',{method:'POST',body:JSON.stringify(values)});
+  const {releaseDate,...query}=values;
+  const result=await request('/api/admin/resource/lookup',{method:'POST',body:JSON.stringify(query)});
   if(!isCurrentLookup(job))return;
   if(!Array.isArray(result.items)||!result.items.every(checkLookupItem))throw Error('未取得可信的作品资料，请检查编号或稍后重试。');
-  if(!result.items.length)lookupMessage('没有找到可核实的 DLsite 作品。可补充原名或 DL 编号后再查。');
+  if(!result.items.length&&linkMatchesCode(values.officialUrl,result.linkCode)){
+   applyLookup(job,{rjCode:result.linkCode,codeOnly:true});
+  }else if(!result.items.length)lookupMessage('没有找到可核实的 DLsite 作品。可补充原名或 DL 编号后再查。');
   else if(result.auto===true && result.items.length===1)applyLookup(job,result.items[0]);
   else chooseLookup(job,result.items);
  }catch(error){
