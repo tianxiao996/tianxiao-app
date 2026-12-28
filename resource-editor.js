@@ -271,6 +271,12 @@ async function loadList(force=false){
  }catch(error){$('listStatus').textContent='资源列表读取失败：'+error.message;$('refreshList').textContent='重试列表';renderList()}finally{listPending=null;$('refreshList').disabled=false}})();return listPending;
 }
 function newMetadata(id){return {id,title:'',tags:'',desc:'',images:[],isPinned:false,isFav:false,directDl:''}}
+function canRemoveListing(resource){
+ if(!resource?.published||resource.cloudDraft||!state.admin)return false;
+ if(state.admin.role==='owner')return true;
+ return state.admin.role==='contributor'&&!!state.admin.id&&
+  resource.publisherAccountId===state.admin.id&&resource.canDelete===true;
+}
 function showResource(resource){
  resetPublishedCopy();
  $('copyPublishedLinks').hidden=!resource.published||!!resource.cloudDraft;
@@ -278,7 +284,7 @@ function showResource(resource){
  clearTimeout(draftTimer);
  if(Number.isSafeInteger(resource.siteRevision))lastSiteRevision=resource.siteRevision;state.imageIndex=0;state.id=resource.id;state.copySourceId=resource.copySourceId||resource.copyOrigin?.sourceId||null;state.base=copy(resource);state.images=resource.metadata.images.map(url=>({id:makeId('img_'),url}));state.records=resource.records.map(r=>({...r,resourceId:resource.id}));state.restoreRevision=null;state.lastSubmission=null;state.dirty=false;state.draftPending=false;state.availableDraft=null;
  for(const name of names)$(name).value=resource.metadata[name]||'';$('size').value=resource.metadata.size?.label||'';$('isPinned').checked=!!resource.metadata.isPinned;
- $('editorTitle').textContent=resource.metadata.title||'新增资源';$('resourceId').textContent=resource.id;$('resourceState').textContent=resource.published?'编辑已发布资源':resource.cloudDraft?'云端未发布草稿':resource.revision?'已移出列表的资源':'新增资源';$('copyResource').hidden=!resource.published;$('deleteResource').hidden=!resource.published||state.admin.role!=='owner';$('revision').textContent=resource.revision?'版本 '+resource.revision:'草稿';$('linkState').textContent='链接资料：'+(resource.requiresRepair?'待核对或修复':resource.linkState==='active'?'已整理':'待核对');
+ $('editorTitle').textContent=resource.metadata.title||'新增资源';$('resourceId').textContent=resource.id;$('resourceState').textContent=resource.published?'编辑已发布资源':resource.cloudDraft?'云端未发布草稿':resource.revision?'已移出列表的资源':'新增资源';$('copyResource').hidden=!resource.published;$('deleteResource').hidden=!canRemoveListing(resource);$('revision').textContent=resource.revision?'版本 '+resource.revision:'草稿';$('linkState').textContent='链接资料：'+(resource.requiresRepair?'待核对或修复':resource.linkState==='active'?'已整理':'待核对');
  $('draftBanner').hidden=true;$('historyList').replaceChildren();$('historyDetails').open=false;delete $('historyDetails').dataset.loaded;
  $('editor').hidden=false;$('welcome').hidden=true;$('newResource').hidden=false;document.querySelector('[data-editor-tab=history]').hidden=resource.revision===0;setEditorTab(activeEditorTab);renderImages();renderLinks();renderList();$('saveState').textContent=resource.published?'已发布 · 版本 '+resource.revision:resource.cloudDraft?'云端草稿 · 尚未发布':resource.revision?'已移出列表':'新资源 · 尚未填写';$('draftState').textContent='编辑内容自动保存为本机草稿';
  const address=new URL(location.href);address.searchParams.set('id',resource.id);if(resource.revision===0)address.searchParams.set('new','1');else address.searchParams.delete('new');history.replaceState(null,'',address.href);
@@ -297,7 +303,7 @@ async function loadResource(id,skipGuard=false,force=false){
  try{
   let resource=!force&&resourceCache.get(id);
   if(draft?.baseRevision===0)resource={id,revision:0,siteRevision:lastSiteRevision,published:false,copySourceId:draft.copySourceId||draft.baseSnapshot?.copySourceId||null,metadata:newMetadata(id),records:[]};
-  const listed=state.resources.find(r=>r.id===id);if(!resource&&draft?.baseSnapshot?.id===id&&(!listed||listed.revision===draft.baseSnapshot.revision))resource=copy(draft.baseSnapshot);
+  const listed=state.resources.find(r=>r.id===id);if(!resource&&draft?.baseSnapshot?.id===id&&typeof draft.baseSnapshot.canDelete==='boolean'&&(!listed||listed.revision===draft.baseSnapshot.revision))resource=copy(draft.baseSnapshot);
   if(!resource){
    setLoading(id);$('welcome').hidden=true;if(!state.id)$('editor').hidden=true;
    let pending=pendingResources.get(id);
@@ -789,7 +795,19 @@ $('reloadResource').onclick=()=>{if(!canLeave())return;if(state.base.revision===
 $('historyDetails').addEventListener('toggle',loadHistory);
 window.addEventListener('beforeunload',event=>{if(state.busy||state.uploading||(state.dirty&&!persistDraft())){event.preventDefault();event.returnValue=''}});
 window.addEventListener('pagehide',()=>{if(state.dirty)persistDraft()});
-$('deleteResource').onclick=async()=>{if(state.busy||state.uploading)return;if(!confirm('将此资源移出网站列表？历史资料和图片仍保留。若有未保存修改，请先保存或导出草稿。'))return;busy(true);try{const result=await request('/api/admin/resource',{method:'DELETE',body:JSON.stringify({contractVersion:1,cardId:state.id,baseRevision:state.base.revision})});notifyHost('saved',{resourceId:state.id,revision:state.base.revision,published:false,siteRevision:result.siteRevision,beforeSiteRevision:state.base.siteRevision,changed:!result.alreadyRemoved});state.dirty=false;busy(false);leaveEditor()}catch(error){status(error.message,true);busy(false)}};
+$('deleteResource').onclick=async()=>{
+ const base=state.base,id=state.id;
+ if(state.busy||state.uploading||loadingId||!canRemoveListing(base)||base.id!==id)return;
+ if(!confirm('确认将「'+base.metadata.title+'」移出网站列表？\n历史资料和图片仍会保留。'))return;
+ if(!canLeave())return;
+ busy(true);$('saveResource').textContent='正在移出…';
+ try{
+  const result=await request('/api/admin/resource',{method:'DELETE',body:JSON.stringify({contractVersion:1,cardId:id,baseRevision:base.revision})});
+  if(!result.success||!Number.isSafeInteger(result.siteRevision))throw Error('删除结果未确认，请重新读取核对。');
+  notifyHost('saved',{resourceId:id,revision:base.revision,published:false,siteRevision:result.siteRevision,beforeSiteRevision:base.siteRevision,changed:!result.alreadyRemoved});
+  resourceCache.delete(id);state.dirty=false;busy(false);leaveEditor();
+ }catch(error){status(error.message,true);busy(false)}
+};
 $('closeEditor').onclick=leaveEditor;$('retryAccess').onclick=()=>boot();
 if(embedded)$('locked').querySelector('a').onclick=event=>{event.preventDefault();leaveEditor()};
 let remarkDraft=[],remarkBusy=false;

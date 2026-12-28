@@ -10,7 +10,7 @@
 <script src="link-editor.js?v=792563cdda2f6e77" defer></script>
 <script src="resource-image-tools.js?v=ed879c61ccd84a42da4904f572edadf5a77cefa9cef7994dfd1ac105c97d56bf" defer></script>
 <script src="resource-search.js?v=ee0424af179a71311a981249f75c60c14305e9a65b52eb579060898a97835cb0" defer></script>
-<script src="resource-editor.js?v=bfd41ed9c73e658d7103ca9baa8bcf9b9f894ee807962d5ceeff1e333d8fdbd5" defer></script>
+<script src="resource-editor.js?v=71d3adf2a458a59dc6919bb5da781d16b2f1fc305400b0c63fa8f0c562737206" defer></script>
 <link rel="icon" type="image/png" sizes="32x32" href="assets/site-icons/cat-f881eec6c104-32.png">
 <link rel="icon" type="image/svg+xml" sizes="any" href="assets/site-icons/cat-face-e758088f6eb0.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/site-icons/cat-f881eec6c104-180.png">
@@ -26,7 +26,7 @@
 <section id="welcome" class="empty"><h1>集中编辑一份资源</h1><p>切换资源，或点击新增。标题、图片、作品信息和下载链接在同一个页面管理。</p></section>
 <details id="remarkManager" class="subpanel owner-field"><summary>管理快捷备注</summary><p class="hint">最多20条，支持换行。选择后直接填入备注；修改预设不会改动已有链接。</p><div id="remarkRows"></div><div class="toolbar"><button id="addRemark" type="button">添加快捷备注</button><button id="saveRemarks" type="button">保存快捷备注</button></div><p id="remarkStatus" class="hint" role="status"></p></details>
 <form id="editor" hidden novalidate>
-<div class="resource-heading"><div><p class="eyebrow" id="resourceState">新资源</p><h1 id="editorTitle">新增资源</h1><code id="resourceId"></code></div><div class="toolbar"><span class="revision" id="revision"></span><button id="copyResource" type="button" title="复制云端已保存的资料与图片，下载链接留空" hidden>复制为新资源</button><button id="deleteResource" class="danger owner-field" type="button" hidden>删除资源</button></div></div>
+<div class="resource-heading"><div><p class="eyebrow" id="resourceState">新资源</p><h1 id="editorTitle">新增资源</h1><code id="resourceId"></code></div><div class="toolbar"><span class="revision" id="revision"></span><button id="copyResource" type="button" title="复制云端已保存的资料与图片，下载链接留空" hidden>复制为新资源</button><button id="deleteResource" class="danger" type="button" hidden>删除资源</button></div></div>
 <div id="draftBanner" class="notice" hidden><p id="draftMessage"></p><button id="restoreDraft" type="button">恢复草稿</button><button id="discardDraft" type="button">清除本页草稿</button></div>
 <nav class="section-nav" role="tablist" aria-label="编辑区域"><button type="button" role="tab" data-editor-tab="basic" aria-controls="basic" aria-selected="true">基本信息</button><button type="button" role="tab" data-editor-tab="pictures" aria-controls="pictures" aria-selected="false">图片</button><button type="button" role="tab" data-editor-tab="downloads" aria-controls="downloads" aria-selected="false">下载链接</button><button type="button" role="tab" data-editor-tab="history" aria-controls="history" aria-selected="false">历史版本</button></nav>
 <fieldset id="editorFields">

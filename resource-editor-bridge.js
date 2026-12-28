@@ -50,7 +50,10 @@ async function syncRevision(data){
  }catch(error){root.showToast?.('资源已保存；主页版本同步未完成，本页未保存的设置仍保留。',6500)}
 }
 async function applySaved(data){
- if(root.adminProfile?.role==='contributor')root.adminEditableResourceIds?.add(data.resourceId);
+ if(root.adminProfile?.role==='contributor'){
+  if(data.published===false)root.adminEditableResourceIds?.delete(data.resourceId);
+  else root.adminEditableResourceIds?.add(data.resourceId);
+ }
  await syncRevision(data);
  const result=await root.ResourceCatalog.reloadAfterEdit();
  if(!result||result.catalogSource||result.siteRevision<data.siteRevision)root.showToast?.('资源已保存，首页尚未读到本次变更，可重试连接。',6500);
