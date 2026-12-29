@@ -108,7 +108,7 @@ html[data-theme="dark"] .link-report-state[data-state="dead"]{color:#ffc1ba}
 <link rel="stylesheet" href="browse-history.css?v=799876c351f05ee2">
 <script src="browse-history.js?v=a10a99dcfcd359af" defer></script>
 <script src="resource-gallery.js?v=e127fced3eb70129"></script>
-<link rel="stylesheet" href="work-detail.css?v=6c4fcca2dc2c10be">
+<link rel="stylesheet" href="work-detail.css?v=14e2010edeed9890">
 <style>
 #catalogPageLoading[hidden]{display:none}
 #catalogPageLoading{
@@ -1983,6 +1983,19 @@ async function sendEmailCode(){return sendEmailCodeFor('emailLoginInput','sendCo
 async function doLogout(){if(!currentUser)return;try{await fetch(`${USER_API}/api/user/logout`,{method:"POST",headers:{Authorization:`Bearer ${currentUser.sessionToken}`}})}catch(e){}currentUser=null;localStorage.removeItem("tx_user");_userHomeData=null;_isUserBanned=false;_banInfo=null;updateUserEntryBtn();closeUserModal();closeUserHome();showToast("已退出登录");if(currentCommentCardId)loadComments(currentCommentCardId)}function copyUserId(){navigator.clipboard.writeText(currentUser?.userId||"").then(()=>showToast("✅ 已复制账号ID"))}function injectCommentSection(cardId){currentCommentCardId=cardId;currentCommentScore=0;const body=document.getElementById("cardDetailBody");if(!body)return;let existing=document.getElementById("commentSection");if(existing)existing.remove();const section=document.createElement("div");section.id="commentSection";section.className="comment-section";section.innerHTML=`\n        <div class="comment-section-title">\n            💬 玩家评论<span id="commentCountNum"></span>\n            <span class="comment-sort-bar" id="commentSortBar" style="display:none;">\n                <span id="sortHot" class="comment-sort-tab active" onclick="switchCommentSort('hot')">按热度</span>\n                <span class="comment-sort-divider">|</span>\n                <span id="sortTime" class="comment-sort-tab" onclick="switchCommentSort('time')">按时间</span>\n            </span>\n        </div>\n        <div id="scoreStatsArea" style="display:none;"></div>\n        <div id="commentInputArea"></div>\n        <div class="comment-list" id="commentList">\n            <div class="comment-empty"><div class="comment-loading-spinner"></div>加载中...</div>\n        </div>\n    `;body.appendChild(section);loadComments(cardId);_initCommentLazyLoad()}function _renderScoreStats(avgScore,scoreDist,maxDist,scoredCount){const area=document.getElementById("scoreStatsArea");if(!area)return;if(!avgScore||avgScore<=0||!scoreDist){area.style.display="none";return}let barsHtml="";const maxVal=maxDist||1;for(let starNum=5;starNum>=1;starNum--){const count=scoreDist[starNum]||0;const pct=(count/maxVal*100).toFixed(0);const starsStr=starNum+"分";barsHtml+=`\n            <div class="score-stat-row">\n                <div class="score-stat-stars">${starsStr}</div>\n                <div class="score-stat-track">\n                    <div class="score-stat-fill" style="width:${pct}%;"></div>\n                </div>\n                <div class="score-stat-count">${count}</div>\n            </div>\n        `}area.innerHTML=`\n        <div class="score-stats-wrap">\n            <div class="score-stats-big">${avgScore}</div>\n            <div class="score-stats-bars">\n                ${barsHtml}\n            </div>\n        </div>\n    `;area.style.display="block"}function switchCommentSort(mode){_commentSortMode=mode;document.getElementById("sortHot")?.classList.toggle("active",mode==="hot");document.getElementById("sortTime")?.classList.toggle("active",mode==="time");if(_cachedComments&&currentCommentCardId){renderCommentList(_cachedComments,currentCommentCardId)}}let _replyToId=null;let _replyToUser=null;let _replyToUserId=null;let _commentSortMode="hot";let commentLoadVersion=0;let _cachedComments=null;function refreshOpenCommentAccount(){
  if(currentCommentCardId&&document.getElementById('commentSection'))loadComments(currentCommentCardId);
 }
+function setDetailCommentCount(section,count){
+ section.querySelector('#commentCountNum').textContent=count?' '+count:'';
+ const tab=section.closest('.detail-content')?.querySelector('#detail-tab-comments');
+ if(!tab)return;
+ let badge=tab.querySelector('.detail-comment-count');
+ if(!badge){
+  badge=document.createElement('span');
+  badge.className='detail-comment-count';
+  tab.append(badge);
+ }
+ badge.textContent=String(count);
+ tab.setAttribute('aria-label','评论区，'+count+' 条评论');
+}
 async function loadComments(cardId){
  const section=document.getElementById('commentSection');
  if(!section||currentCommentCardId!==cardId)return;
@@ -2004,6 +2017,10 @@ async function loadComments(cardId){
   if(!isCurrent())return;
   try{
    data=await fetchPage();
+   if(!isCurrent())return;
+   // 首屏已有总数，不必等后续分页加载完毕。
+   const hasTotal=Number.isSafeInteger(data.totalCount)&&data.totalCount>=0;
+   if(data.success&&hasTotal)setDetailCommentCount(section,data.totalCount);
    const seen=new Set();
    while(data.success&&Number.isSafeInteger(data.nextOffset)){
     if(!isCurrent())return;
@@ -2013,6 +2030,7 @@ async function loadComments(cardId){
     if(!next.success)throw Error('评论分页读取失败');
     data.comments.push(...next.comments);data.nextOffset=next.nextOffset;
    }
+   if(!hasTotal&&data.success&&Array.isArray(data.comments)&&isCurrent())setDetailCommentCount(section,data.comments.length);
    break;
   }catch{
    data=null;
@@ -2031,7 +2049,6 @@ async function loadComments(cardId){
   section.querySelector('#commentSortBar').style.display='flex';
   section.querySelector('#sortHot').classList.toggle('active',_commentSortMode==='hot');
   section.querySelector('#sortTime').classList.toggle('active',_commentSortMode==='time');
-  section.querySelector('#commentCountNum').textContent=data.totalCount?' '+data.totalCount:'';
   _renderScoreStats(data.avgScore,data.scoreDist,data.maxDist,data.scoredCount);
   renderCommentInput(cardId,data.userVoted,data.userCommented,data.currentUser);
   _cachedComments=data.comments||[];

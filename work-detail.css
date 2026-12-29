@@ -136,6 +136,11 @@ html:root body #cardDetailPage .detail-tablist [aria-selected=true]{
 html:root:not([data-theme="dark"]) body #cardDetailPage .detail-tablist [aria-selected=true]{
   color:#fff!important;background:#536d9c!important;
 }
+#cardDetailPage .detail-comment-count{
+  box-sizing:border-box;min-width:20px;padding:0 6px;border-radius:10px;
+  background:rgba(128,148,182,.2);background:color-mix(in srgb,currentColor 12%,transparent);
+  color:inherit;font:600 12px/20px system-ui,sans-serif;font-variant-numeric:tabular-nums;text-align:center;
+}
 #cardDetailPage .detail-tab-panel{
   box-sizing:border-box;margin:12px 0 0;padding:clamp(20px,3vw,38px);min-width:0;overflow-wrap:anywhere;
   border:1px solid var(--story-line);border-radius:5px 18px 5px 18px;background:var(--story-paper);box-shadow:var(--shadow);
@@ -167,12 +172,17 @@ html:root body #cardDetailPage .detail-tab-panel>:is(.detail-synopsis,.comment-s
   #cardDetailPage .detail-tab-panel{padding:18px}
   html:root body #cardDetailPage .detail-tablist{width:100%}
   html:root body #cardDetailPage .detail-tablist [role=tab]{flex:1 1 0;min-width:0;gap:4px;padding:7px 3px;min-height:44px}
+  html:root body #cardDetailPage .detail-tablist #detail-tab-comments{min-width:max-content}
+  #cardDetailPage .detail-comment-count{min-width:18px;padding:0 4px;font-size:11px;line-height:18px}
   #cardDetailPage .detail-tablist svg{width:16px;height:16px;flex:none}
   #cardDetailPage .detail-synopsis .detail-desc-text{font-size:14px!important}
 }
 
 @media(max-width:420px){
   #cardDetailPage .detail-tablist svg{display:none}
+}
+@media(max-width:360px){
+  html:root body #cardDetailPage .detail-tablist [role=tab]{font-size:13px;gap:3px;padding-inline:2px}
 }
 
 /* Keep each carousel slot, thumbnail and zoomed image independent on a failed request. */
